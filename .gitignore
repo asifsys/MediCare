@@ -22,3 +22,5 @@ git rm --cached path/to/file
 git rm -r --cached docs/
 git rm -r --cached legacy/
 git rm -r --cached scripts/
+package-lock.json
+docs/

@@ -1,0 +1,122 @@
+@{
+    ViewData["Title"] = "Examinations";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" id="examTitle">Examinations</h4>
+        <div class="text-muted small" id="examSubtitle"></div>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        <select id="statusFilter" class="form-select form-select-sm" style="width:auto">
+            <option value="">All statuses</option>
+            <option value="Draft">Draft</option>
+            <option value="SubmittedForQa">Waiting for QA</option>
+            <option value="QaReturned">Returned by QA</option>
+            <option value="PaymentPending">Payment pending</option>
+            <option value="Finalized">Final</option>
+        </select>
+        <button class="btn btn-sm btn-outline-secondary" id="btnReload"><i class="bi bi-arrow-clockwise"></i></button>
+    </div>
+</div>
+
+<div id="readySection" class="card mb-3 d-none">
+    <div class="card-header"><i class="bi bi-clipboard2-pulse me-2"></i>Appointments ready to examine</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Appt #</th><th>When</th><th>Type</th><th>Status</th><th class="text-end"></th></tr></thead>
+        <tbody id="readyBody"></tbody></table></div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr><th>Patient</th><th>Doctor</th><th>Mode</th><th>Started</th><th>Minutes</th><th>Status</th><th>Report no.</th><th class="text-end">Actions</th></tr>
+            </thead>
+            <tbody id="examBody"><tr><td colspan="8" class="text-center text-muted py-4">Loading…</td></tr></tbody>
+        </table>
+    </div>
+    <div class="card-footer d-flex justify-content-between align-items-center small">
+        <span id="pageInfo" class="text-muted"></span>
+        <div class="btn-group btn-group-sm"><button class="btn btn-outline-secondary" id="prev">Previous</button><button class="btn btn-outline-secondary" id="next">Next</button></div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/js/pages/examination.js"></script>
+<script>
+    App.onReady(function () {
+        const role = Auth.currentRole();
+        if (!Auth.requireRole(['Doctor', 'QA', 'Admin', 'Patient'])) return;
+        const E = Exam;
+        let page = 1; const size = 15;
+
+        const subtitle = {
+            Doctor: 'Your examinations. Start one from an appointment, fill it in and submit it to QA.',
+            QA: 'Review submitted examinations: approve them for payment or return them to the doctor.',
+            Admin: 'All examinations, QA review and payment recording.',
+            Patient: 'Your examination reports. A report is available once the examination is approved and paid.'
+        };
+        $('#examSubtitle').text(subtitle[role] || '');
+        if (role === 'QA') $('#statusFilter').val('SubmittedForQa');
+
+        function actions(x) {
+            const view = (href, label, cls, icon) => `<a class="btn btn-sm btn-${cls || 'outline-secondary'}" href="${href}"><i class="bi bi-${icon || 'eye'} me-1"></i>${label}</a>`;
+            if (x.status === 'Finalized') return view('/Examinations/Report/' + x.id, 'Report', 'outline-success', 'file-earmark-medical');
+            if (role === 'Doctor') {
+                return (x.status === 'Draft' || x.status === 'QaReturned')
+                    ? view('/Examinations/Edit/' + x.id, x.status === 'QaReturned' ? 'Fix & resubmit' : 'Continue', 'primary', 'pencil-square')
+                    : view('/Examinations/Review/' + x.id, 'View');
+            }
+            if (role === 'QA' || role === 'Admin') {
+                if (x.status === 'SubmittedForQa') return view('/Examinations/Review/' + x.id, 'Review', 'primary', 'clipboard2-check');
+                if (x.status === 'PaymentPending') return view('/Examinations/Review/' + x.id, 'Record payment', 'warning', 'cash-coin');
+            }
+            return view('/Examinations/Review/' + x.id, 'View');
+        }
+
+        async function load() {
+            const status = $('#statusFilter').val();
+            const q = `/examinations?page=${page}&size=${size}` + (status ? '&status=' + status : '');
+            try {
+                const r = await Api.get(q);
+                const d = r.data || r;
+                const rows = (d.items || []).map(x => `<tr>
+                    <td class="fw-semibold">${E.esc(x.patientName)}</td><td>${E.esc(x.doctorName)}</td><td>${E.modeBadge(x.mode)}</td>
+                    <td>${E.dt(x.startedAtUtc)}</td><td>${x.durationMinutes ?? '—'}</td><td>${E.statusBadge(x.status)}</td>
+                    <td class="text-muted small">${E.esc(x.reportNumber || '')}</td><td class="text-end">${actions(x)}</td></tr>`).join('');
+                $('#examBody').html(rows || '<tr><td colspan="8" class="text-center text-muted py-4"><i class="bi bi-inbox fs-2 d-block"></i>No examinations found.</td></tr>');
+                const total = d.total || 0;
+                $('#pageInfo').text(total ? `Showing ${(page - 1) * size + 1}–${Math.min(page * size, total)} of ${total}` : '');
+                $('#prev').prop('disabled', page <= 1); $('#next').prop('disabled', page * size >= total);
+            } catch { $('#examBody').html('<tr><td colspan="8" class="text-center text-danger py-4">Could not load examinations.</td></tr>'); }
+        }
+
+        // Doctor: appointments that can be examined but have no examination yet.
+        async function loadReady() {
+            if (role !== 'Doctor') return;
+            try {
+                const [ap, ex] = await Promise.all([Api.get('/appointments/mine?page=1&size=100', { silent: true }), Api.get('/examinations?page=1&size=100', { silent: true })]);
+                const done = new Set(((ex.data || ex).items || []).map(x => x.appointmentId));
+                const ready = ((ap.data || ap).items || []).filter(a => ['Pending', 'Confirmed', 'InProgress'].includes(a.status) && !done.has(a.id));
+                $('#readySection').toggleClass('d-none', ready.length === 0);
+                $('#readyBody').html(ready.map(a => `<tr><td>${E.esc(a.appointmentNo)}</td><td>${new Date(a.scheduledAtUtc).toLocaleString()}</td>
+                    <td>${a.type === 'Video' ? '<span class="badge bg-info-subtle text-info">Video</span>' : '<span class="badge bg-secondary-subtle text-secondary">In-person</span>'}</td>
+                    <td>${E.esc(a.status)}</td>
+                    <td class="text-end"><button class="btn btn-sm btn-primary" data-start="${a.id}"><i class="bi bi-play-circle me-1"></i>Start examination</button></td></tr>`).join(''));
+            } catch { }
+        }
+
+        $('#readyBody').on('click', '[data-start]', async function () {
+            $(this).prop('disabled', true);
+            try { const x = await E.start($(this).data('start')); location.href = '/Examinations/Edit/' + x.id; }
+            catch { $(this).prop('disabled', false); }
+        });
+        $('#statusFilter').on('change', () => { page = 1; load(); });
+        $('#btnReload').on('click', () => { load(); loadReady(); });
+        $('#prev').on('click', () => { page--; load(); });
+        $('#next').on('click', () => { page++; load(); });
+        load(); loadReady();
+    });
+</script>
+}

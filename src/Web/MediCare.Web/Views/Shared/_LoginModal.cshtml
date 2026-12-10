@@ -1,0 +1,119 @@
+@model MediCare.Web.Models.Account.LoginViewModel
+
+<div class="modal fade" id="loginModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content shadow-lg border-0 rounded-4">
+      <div class="modal-body p-0">
+        <div class="row g-0">
+
+          <div class="col-md-5 d-none d-md-flex align-items-center justify-content-center bg-primary-gradient text-white rounded-start-4 p-4">
+            <div class="text-center">
+              <i class="bi bi-heart-pulse display-3 mb-3 d-block"></i>
+              <h3 class="fw-bold mb-2">MediCare</h3>
+              <p class="small mb-0 opacity-75">
+                Book appointments, consult doctors over video, and access your medical reports.
+              </p>
+            </div>
+          </div>
+
+          <div class="col-md-7 p-4 p-md-5">
+            <ul class="nav nav-pills nav-justified mb-4" role="tablist">
+              <li class="nav-item" role="presentation">
+                <button class="nav-link active fw-semibold" id="tabLoginBtn"
+                        data-bs-toggle="pill" data-bs-target="#tabLogin"
+                        type="button" role="tab">Sign In</button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link fw-semibold" id="tabRegisterBtn"
+                        data-bs-toggle="pill" data-bs-target="#tabRegister"
+                        type="button" role="tab">Register</button>
+              </li>
+            </ul>
+
+            <div class="tab-content">
+              @* ---- Login form (uses jQuery Validation via unobtrusive attrs) ---- *@
+              <div class="tab-pane fade show active" id="tabLogin" role="tabpanel">
+                <form id="formLogin" novalidate>
+                  <div class="mb-3">
+                    @Html.LabelFor(m => m.Email, new { @class = "form-label small text-muted" })
+                    <div class="input-group">
+                      <span class="input-group-text bg-light border-end-0"><i class="bi bi-envelope"></i></span>
+                      @Html.TextBoxFor(m => m.Email, new {
+                          @class = "form-control border-start-0",
+                          placeholder = "you@example.com",
+                          autocomplete = "username"
+                      })
+                    </div>
+                    @Html.ValidationMessageFor(m => m.Email, "", new { @class = "text-danger small d-block" })
+                  </div>
+                  <div class="mb-3">
+                    @Html.LabelFor(m => m.Password, new { @class = "form-label small text-muted" })
+                    <div class="input-group">
+                      <span class="input-group-text bg-light border-end-0"><i class="bi bi-lock"></i></span>
+                      @Html.PasswordFor(m => m.Password, new {
+                          @class = "form-control border-start-0",
+                          placeholder = "••••••••",
+                          autocomplete = "current-password"
+                      })
+                    </div>
+                    @Html.ValidationMessageFor(m => m.Password, "", new { @class = "text-danger small d-block" })
+                  </div>
+                  <div class="invalid-feedback d-block text-danger small mb-2" id="loginError"></div>
+                  <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
+                    <span class="spinner-border spinner-border-sm d-none me-2" role="status"></span>
+                    Sign In
+                  </button>
+                </form>
+              </div>
+
+              @* ---- Register form ---- *@
+              <div class="tab-pane fade" id="tabRegister" role="tabpanel">
+                <form id="formRegister" novalidate>
+                  <div class="row g-2 mb-3">
+                    <div class="col-6">
+                      <label class="form-label small text-muted">First Name</label>
+                      <input class="form-control" name="firstName" required maxlength="100">
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small text-muted">Last Name</label>
+                      <input class="form-control" name="lastName" required maxlength="100">
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small text-muted">Email</label>
+                    <input type="email" class="form-control" name="email" required>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label small text-muted">Password</label>
+                    <input type="password" class="form-control" name="password" required minlength="8">
+                    <div class="form-text">Minimum 8 characters.</div>
+                  </div>
+                  <div class="alert alert-info small">
+                    New public accounts are registered as Patients. Doctor and administrator accounts must be provisioned through the authorized admin workflow.
+                    <input type="hidden" name="role" value="Patient">
+                  </div>
+                  <div class="invalid-feedback d-block text-danger small mb-2" id="registerError"></div>
+                  <button type="submit" class="btn btn-success w-100 fw-semibold py-2">
+                    <span class="spinner-border spinner-border-sm d-none me-2" role="status"></span>
+                    Create Account
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <hr class="my-4">
+            <div class="d-grid gap-2">
+              <a class="btn btn-outline-danger" href="http://localhost:7101/api/auth/oauth2/google/challenge">
+                <i class="bi bi-google me-2"></i>Continue with Google
+              </a>
+              <a class="btn btn-outline-primary" href="http://localhost:7101/api/auth/oauth2/microsoft/challenge">
+                <i class="bi bi-microsoft me-2"></i>Continue with Microsoft
+              </a>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

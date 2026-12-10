@@ -1,0 +1,6 @@
+@MediCare.Gateway_HostAddress = http://localhost:7201
+
+GET {{MediCare.Gateway_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

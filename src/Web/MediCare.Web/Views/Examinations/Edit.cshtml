@@ -1,0 +1,42 @@
+@{
+    ViewData["Title"] = "Examination";
+}
+
+<div id="editRoot"><div class="text-muted p-4">Loading…</div></div>
+
+@section Scripts {
+<script src="~/js/pages/examination.js"></script>
+<script>
+    App.onReady(async function () {
+        if (!Auth.requireRole(['Doctor'], '#editRoot')) return;
+        const id = location.pathname.split('/').filter(Boolean).pop();
+        const E = Exam;
+        let exam;
+        try { exam = await E.get(id); } catch { $('#editRoot').html('<div class="alert alert-danger">Could not load this examination.</div>'); return; }
+
+        function paint(x) {
+            exam = x;
+            const qaNote = (x.status === 'QaReturned' && x.qaComments)
+                ? `<div class="alert alert-danger"><strong><i class="bi bi-arrow-return-left me-1"></i>Returned by QA${x.qaReviewerName ? ' (' + E.esc(x.qaReviewerName) + ')' : ''}:</strong><br>${E.multiline(x.qaComments)}</div>` : '';
+            const tele = x.mode === 'Virtual'
+                ? `<a class="btn btn-sm btn-info" href="/Telehealth/Room/${x.appointmentId}"><i class="bi bi-camera-video me-1"></i>Open telehealth room</a>` : '';
+            $('#editRoot').html(`
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">${E.header(x)}</div>
+                <div class="mb-3 d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="/Examinations"><i class="bi bi-arrow-left me-1"></i>All examinations</a>${tele}</div>
+                ${qaNote}
+                <div class="row g-3">
+                  <div class="col-lg-8"><div class="card"><div class="card-body" id="formHost"></div></div></div>
+                  <div class="col-lg-4"><div class="card"><div class="card-header">Status history</div><div id="historyHost"></div></div></div>
+                </div>`);
+            E.renderForm('#formHost', x, { onChange: paintSide });
+            $('#historyHost').html(E.history(x));
+        }
+        function paintSide(x) {
+            exam = x;
+            $('#historyHost').html(E.history(x));
+            if (x.status !== 'Draft' && x.status !== 'QaReturned') paint(x);   // submitted: switch to read-only view
+        }
+        paint(exam);
+    });
+</script>
+}

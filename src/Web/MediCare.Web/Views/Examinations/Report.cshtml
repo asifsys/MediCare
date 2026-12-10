@@ -1,0 +1,70 @@
+@{
+    ViewData["Title"] = "Final examination report";
+}
+
+<style>
+    .report-sheet { max-width: 900px; margin: 0 auto; background: #fff; padding: 2rem 2.5rem; border: 1px solid #dee2e6; border-radius: .5rem; }
+    .report-sheet h5 { border-bottom: 2px solid #0d6efd; padding-bottom: .35rem; margin-top: 1.5rem; }
+    @@media print {
+        .sidebar, .topbar, .no-print, #toastContainer { display: none !important; }
+        .main, .content { margin: 0 !important; padding: 0 !important; }
+        .report-sheet { border: 0; padding: 0; max-width: none; }
+    }
+</style>
+
+<div class="no-print d-flex gap-2 mb-3 justify-content-center">
+    <a class="btn btn-sm btn-outline-secondary" href="/Examinations"><i class="bi bi-arrow-left me-1"></i>Back</a>
+    <button class="btn btn-sm btn-primary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print / Save as PDF</button>
+</div>
+<div id="reportRoot" class="report-sheet"><div class="text-muted">Loading…</div></div>
+
+@section Scripts {
+<script src="~/js/pages/examination.js"></script>
+<script>
+    App.onReady(async function () {
+        if (!Auth.requireRole(['Doctor', 'QA', 'Admin', 'Patient'], '#reportRoot')) return;
+        const id = location.pathname.split('/').filter(Boolean).pop();
+        const E = Exam;
+        let x;
+        try { x = await E.getReport(id); }
+        catch (xhr) {
+            $('#reportRoot').html('<div class="alert alert-warning">' + (xhr && xhr.status === 409 ? 'The final report is available after QA approval and payment.' : 'Could not load the report.') + '</div>');
+            return;
+        }
+        const c = x.clinical || {};
+        const row = (k, v) => `<tr><th class="text-muted fw-normal" style="width:35%">${k}</th><td>${v || '—'}</td></tr>`;
+        $('#reportRoot').html(`
+          <div class="d-flex justify-content-between align-items-start">
+            <div><h3 class="fw-bold text-primary mb-0"><i class="bi bi-heart-pulse me-2"></i>MediCare</h3><div class="text-muted">Examination report</div></div>
+            <div class="text-end"><div class="fw-bold">${E.esc(x.reportNumber)}</div><div class="small text-muted">Issued ${E.dt(x.finalizedAtUtc)}</div></div>
+          </div>
+
+          <h5>Visit details</h5>
+          <table class="table table-sm table-borderless mb-0"><tbody>
+            ${row('Patient', E.esc(x.patientName))}
+            ${row('Examined by', E.esc(x.doctorName))}
+            ${row('Appointment', E.dt(x.appointmentScheduledAtUtc))}
+            ${row('Examination mode', x.mode === 'Virtual' ? 'Virtual (telehealth video consultation)' : 'Physical (in person)')}
+            ${row('Examination started', E.dt(x.startedAtUtc))}
+            ${row('Examination ended', E.dt(x.endedAtUtc))}
+            ${row('Time taken', x.durationMinutes ? x.durationMinutes + ' minutes' : '')}
+          </tbody></table>
+
+          <h5>Complaint and history</h5>${E.multiline(c.chiefComplaint) || '—'}<div class="mt-2">${E.multiline(c.historyOfPresentIllness)}</div>
+          <h5>Vital signs</h5>${E.vitalsTable(c)}
+          <h5>Examination findings</h5>${E.multiline(c.physicalFindings) || '—'}
+          <h5>Diagnosis</h5>${E.multiline(c.diagnosis) || '—'}
+          <h5>Treatment plan</h5>${E.multiline(c.treatmentPlan) || '—'}
+          <h5>Doctor's final suggestion</h5>${E.multiline(c.finalSuggestion) || '—'}
+          <h5>Revisit</h5>${c.revisitRequired ? 'Please revisit on <strong>' + E.dateOnly(c.revisitDate) + '</strong>.' : 'No revisit required.'}${c.followUpNotes ? '<div class="mt-1">' + E.multiline(c.followUpNotes) + '</div>' : ''}
+
+          <h5>Verification and payment</h5>
+          <table class="table table-sm table-borderless mb-0"><tbody>
+            ${row('Quality check', x.qaReviewerName ? 'Verified by ' + E.esc(x.qaReviewerName) + ' on ' + E.dt(x.qaReviewedAtUtc) : '')}
+            ${row('Amount paid', E.money(x.amountPaid) + (x.paymentMethod ? ' (' + E.esc(x.paymentMethod) + (x.paymentReference ? ', ref ' + E.esc(x.paymentReference) : '') + ')' : ''))}
+            ${row('Paid on', E.dt(x.paidAtUtc))}
+          </tbody></table>
+          <p class="text-muted small mt-4 mb-0">This report was generated electronically by MediCare after clinical review and payment.</p>`);
+    });
+</script>
+}

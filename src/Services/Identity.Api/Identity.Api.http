@@ -1,0 +1,15 @@
+@Identity.Api_HostAddress = http://localhost:7101
+
+GET {{Identity.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
+
+### Login
+POST http://localhost:7101/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "patient@example.com",
+  "password": "ChangeMe123!"
+}

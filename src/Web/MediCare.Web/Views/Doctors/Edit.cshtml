@@ -1,0 +1,261 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model MediCare.Web.Models.Doctors.EditDoctorViewModel
+@{
+    ViewData["Title"] = "Edit Doctor";
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Edit Doctor Profile</h3>
+            <p class="text-muted mb-0">Update the doctor's professional details, specialty, and availability.</p>
+        </div>
+        @Html.ActionLink("Back to Administration", "Index", "Admin", null,
+            new { @class = "btn btn-outline-secondary" })
+    </div>
+
+    <div id="editError" class="alert alert-danger d-none" role="alert"></div>
+    <div id="editLoading" class="alert alert-info">Loading doctor profile…</div>
+
+    @using (Html.BeginForm("Edit", "Doctors", FormMethod.Post, new { id = "editDoctorForm", novalidate = "novalidate", @class = "d-none" }))
+    {
+        @Html.AntiForgeryToken()
+        @Html.HiddenFor(m => m.Id)
+        @Html.HiddenFor(m => m.UserId)
+
+        @Html.ValidationSummary(false, "", new { @class = "text-danger mb-3" })
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header fw-semibold">Professional details</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.FirstName, "First name *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.FirstName, new { @class = "form-control", maxlength = "100", required = "required" })
+                        @Html.ValidationMessageFor(m => m.FirstName, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.LastName, "Last name *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.LastName, new { @class = "form-control", maxlength = "100", required = "required" })
+                        @Html.ValidationMessageFor(m => m.LastName, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.LicenseNumber, "License number *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.LicenseNumber, new { @class = "form-control", maxlength = "50", required = "required" })
+                        @Html.ValidationMessageFor(m => m.LicenseNumber, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.SpecialtyId, "Add specialty", new { @class = "form-label" })
+                        @Html.DropDownListFor(m => m.SpecialtyId, Model.Specialties, "-- Keep current specialties --",
+                            new { @class = "form-select" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.ConsultationFee, "Consultation fee *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.ConsultationFee, new { @class = "form-control", type = "number", min = "0", step = "0.01", required = "required" })
+                        @Html.ValidationMessageFor(m => m.ConsultationFee, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.YearsExperience, "Years of experience *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.YearsExperience, new { @class = "form-control", type = "number", min = "0", max = "80", required = "required" })
+                        @Html.ValidationMessageFor(m => m.YearsExperience, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-12">
+                        @Html.LabelFor(m => m.Bio, "Biography", new { @class = "form-label" })
+                        @Html.TextAreaFor(m => m.Bio, 3, 0, new { @class = "form-control", maxlength = "2000" })
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            @Html.CheckBoxFor(m => m.IsVerified, new { @class = "form-check-input" })
+                            @Html.LabelFor(m => m.IsVerified, "Verified by Admin", new { @class = "form-check-label" })
+                        </div>
+                        <div class="form-text">Verification can be enabled here. The API does not allow verification to be reversed.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header fw-semibold">Add availability window (optional)</div>
+            <div class="card-body">
+                <div id="currentAvailability" class="small text-muted mb-3">Loading current availability…</div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.AvailableDate, "Date *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.AvailableDate, "{0:yyyy-MM-dd}", new { @class = "form-control", type = "date", min = DateTime.Today.ToString("yyyy-MM-dd"), id = "AvailableDate" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.SlotMinutes, "Slot duration", new { @class = "form-label" })
+                        @Html.DropDownListFor(m => m.SlotMinutes, new List<SelectListItem>
+                        {
+                            new("15 minutes", "15"), new("20 minutes", "20"), new("30 minutes", "30"),
+                            new("45 minutes", "45"), new("60 minutes", "60")
+                        }, new { @class = "form-select" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.StartTime, "Start time", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.StartTime, "{0:HH\\:mm}", new { @class = "form-control", type = "time" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.EndTime, "End time", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.EndTime, "{0:HH\\:mm}", new { @class = "form-control", type = "time" })
+                    </div>
+                </div>
+                <p class="text-muted small mt-3 mb-0">
+                    Availability is saved as a recurring weekday/time window in the current domain model.
+                </p>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+            @Html.ActionLink("Cancel", "Index", "Admin", null, new { @class = "btn btn-outline-secondary" })
+            <button id="saveDoctorSubmit" type="submit" class="btn btn-primary">
+                <span class="spinner-border spinner-border-sm me-2 d-none" aria-hidden="true"></span>
+                Save Changes
+            </button>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const form = document.getElementById('editDoctorForm');
+            const errorBox = document.getElementById('editError');
+            const loading = document.getElementById('editLoading');
+            const submit = document.getElementById('saveDoctorSubmit');
+            const spinner = submit.querySelector('.spinner-border');
+            const id = document.getElementById('Id').value;
+            let doctor = null;
+
+            const showError = message => {
+                errorBox.textContent = message;
+                errorBox.classList.remove('d-none');
+            };
+
+            async function loadPage() {
+                if (!Auth.hasValidToken() || Auth.currentRole() !== 'Admin') {
+                    loading.classList.add('d-none');
+                    showError('Administrator access is required. Sign in with an Admin account.');
+                    return;
+                }
+                try {
+                    const [detailResponse, specialtyResponse] = await Promise.all([
+                        Api.get('/doctors/' + id),
+                        Api.get('/doctors/specialties')
+                    ]);
+                    doctor = detailResponse.data || detailResponse;
+                    const specialtiesResponse = specialtyResponse.data || specialtyResponse;
+                    const specialtyList = Array.isArray(specialtiesResponse)
+                        ? specialtiesResponse : specialtiesResponse.items || [];
+                    const select = document.getElementById('SpecialtyId');
+                    specialtyList.forEach(item => {
+                        const option = document.createElement('option');
+                        option.value = item.id;
+                        option.textContent = item.name;
+                        select.appendChild(option);
+                    });
+
+                    ['FirstName','LastName','LicenseNumber','ConsultationFee','YearsExperience','Bio'].forEach(name => {
+                        document.getElementById(name).value = doctor[name.charAt(0).toLowerCase() + name.slice(1)] ?? '';
+                    });
+                    document.getElementById('UserId').value = doctor.userId;
+                    document.getElementById('IsVerified').checked = !!doctor.isVerified;
+                    document.getElementById('IsVerified').disabled = !!doctor.isVerified;
+
+                    const existing = doctor.specialties || [];
+                    document.getElementById('currentAvailability').textContent =
+                        (doctor.availability || []).map(a =>
+                            `${a.dayOfWeek}: ${String(a.startTime).slice(0,5)}–${String(a.endTime).slice(0,5)} (${a.slotMinutes} min slots)`
+                        ).join(' · ') || 'No active availability windows.';
+                    select.options[0].textContent = existing.length
+                        ? 'Keep current: ' + existing.map(x => x.name).join(', ')
+                        : '-- Select specialty --';
+
+                    loading.classList.add('d-none');
+                    form.classList.remove('d-none');
+                } catch (e) {
+                    loading.classList.add('d-none');
+                    showError(e.responseJSON?.error?.message || e.responseJSON?.error ||
+                        'Unable to load this doctor. Confirm the profile exists and you are signed in as Admin.');
+                }
+            }
+
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                errorBox.classList.add('d-none');
+                if (!form.reportValidity()) return;
+
+                const values = Object.fromEntries(new FormData(form));
+                const selectedDate = values.AvailableDate;
+                const start = values.StartTime;
+                const end = values.EndTime;
+                const hasAnyScheduleField = !!(selectedDate || start || end);
+                if (hasAnyScheduleField && !(selectedDate && start && end)) {
+                    showError('To add availability, provide the date, start time, and end time.');
+                    return;
+                }
+                if (hasAnyScheduleField) {
+                    const selected = new Date(selectedDate + 'T00:00:00');
+                    const today = new Date(); today.setHours(0, 0, 0, 0);
+                    if (Number.isNaN(selected.getTime()) || selected < today) {
+                        showError('Choose today or a future availability date.');
+                        return;
+                    }
+                    if (end <= start) {
+                        showError('End time must be after start time.');
+                        return;
+                    }
+                    const minutes = Number(values.SlotMinutes);
+                    const [sh, sm] = start.split(':').map(Number);
+                    const [eh, em] = end.split(':').map(Number);
+                    if (minutes < 5 || minutes > 120 || minutes > (eh*60+em)-(sh*60+sm)) {
+                        showError('Slot duration must be between 5 and 120 minutes and fit in the window.');
+                        return;
+                    }
+                }
+
+                submit.disabled = true; spinner.classList.remove('d-none');
+                try {
+                    await Api.put('/doctors/' + id, {
+                        id,
+                        firstName: values.FirstName.trim(),
+                        lastName: values.LastName.trim(),
+                        licenseNumber: values.LicenseNumber.trim(),
+                        yearsExperience: Number(values.YearsExperience),
+                        bio: values.Bio ?? '',
+                        consultationFee: Number(values.ConsultationFee),
+                        verify: document.getElementById('IsVerified').checked
+                    });
+
+                    if (values.SpecialtyId) {
+                        await Api.post('/doctors/' + id + '/specialties', {
+                            specialtyId: values.SpecialtyId
+                        });
+                    }
+
+                    if (hasAnyScheduleField) {
+                        const date = new Date(selectedDate + 'T00:00:00');
+                        const minutes = Number(values.SlotMinutes);
+                        await Api.post('/doctors/' + id + '/availability', {
+                            dayOfWeek: date.getDay(),
+                            startTime: start + ':00',
+                            endTime: end + ':00',
+                            slotMinutes: minutes
+                        });
+                    }
+
+                    Toast.success('Doctor profile updated.');
+                    window.location.href = '/Admin';
+                } catch (e) {
+                    showError(e.responseJSON?.error?.message || e.responseJSON?.error ||
+                        e.responseJSON?.message || 'Unable to update the doctor profile.');
+                } finally {
+                    submit.disabled = false; spinner.classList.add('d-none');
+                }
+            });
+
+            loadPage();
+        })();
+    </script>
+}

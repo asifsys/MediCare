@@ -1,0 +1,101 @@
+@{
+    ViewData["Title"] = "Examination review";
+}
+
+<div id="reviewRoot"><div class="text-muted p-4">Loading…</div></div>
+
+@section Scripts {
+<script src="~/js/pages/examination.js"></script>
+<script>
+    App.onReady(async function () {
+        if (!Auth.requireRole(['Doctor', 'QA', 'Admin', 'Patient'], '#reviewRoot')) return;
+        const role = Auth.currentRole();
+        const id = location.pathname.split('/').filter(Boolean).pop();
+        const E = Exam;
+        let exam;
+        try { exam = await E.get(id); } catch { $('#reviewRoot').html('<div class="alert alert-danger">Could not load this examination.</div>'); return; }
+        paint(exam);
+
+        function checklistPanel(x) {
+            const item = (name, label) => `<div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="chk_${name}" data-chk="${name}">
+                                            <label class="form-check-label" for="chk_${name}">${label}</label></div>`;
+            return `<div class="card border-warning mb-3"><div class="card-header bg-warning-subtle fw-semibold"><i class="bi bi-clipboard2-check me-2"></i>QA cross-check</div>
+              <div class="card-body">
+                <p class="small text-muted">Verify each item against the examination above. If anything is wrong, return it to the doctor with a comment.</p>
+                ${item('complaintVerified', 'Complaint and history are recorded and consistent')}
+                ${item('vitalsVerified', 'Vital signs are recorded and plausible')}
+                ${item('diagnosisVerified', 'Findings support the diagnosis')}
+                ${item('planVerified', 'Treatment plan, final suggestion and revisit information are complete')}
+                <div class="mt-3"><label class="form-label small mb-1">Amount to charge (${E.money(0).charAt(0)})</label>
+                  <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="qaAmount" value="${Number(x.amountDue || 0).toFixed(2)}">
+                  <div class="form-text">Taken from the appointment; confirm it matches the doctor's fee.</div></div>
+                <div class="mt-3"><label class="form-label small mb-1">Comments (required when returning)</label><textarea class="form-control" id="qaComments" rows="3"></textarea></div>
+                <div class="d-flex gap-2 mt-3">
+                  <button class="btn btn-success" id="btnApprove"><i class="bi bi-check2-circle me-1"></i>Approve - final submission</button>
+                  <button class="btn btn-outline-danger" id="btnReturn"><i class="bi bi-arrow-return-left me-1"></i>Return to doctor</button>
+                </div></div></div>`;
+        }
+
+        function paymentPanel(x) {
+            return `<div class="card border-info mb-3"><div class="card-header bg-info-subtle fw-semibold"><i class="bi bi-cash-coin me-2"></i>Payment</div>
+              <div class="card-body">
+                <p class="small text-muted">QA approved this examination. Record the patient's payment to finalize it and release the report.</p>
+                <div class="row g-2">
+                  <div class="col-4"><label class="form-label small mb-1">Amount paid</label><input type="number" step="0.01" min="0" class="form-control form-control-sm" id="payAmount" value="${Number(x.amountDue || 0).toFixed(2)}"></div>
+                  <div class="col-4"><label class="form-label small mb-1">Method</label><select class="form-select form-select-sm" id="payMethod"><option>Cash</option><option>Card</option><option>UPI</option><option>Online</option><option>Insurance</option></select></div>
+                  <div class="col-4"><label class="form-label small mb-1">Reference</label><input class="form-control form-control-sm" id="payRef" placeholder="Txn / receipt no."></div>
+                </div>
+                <div class="small text-muted mt-2">Amount due: <strong>${E.money(x.amountDue)}</strong></div>
+                <button class="btn btn-primary mt-3" id="btnPay"><i class="bi bi-receipt me-1"></i>Record payment &amp; finalize</button>
+              </div></div>`;
+        }
+
+        function paint(x) {
+            exam = x;
+            const staff = (role === 'QA' || role === 'Admin');
+            let actionPanel = '';
+            if (staff && x.status === 'SubmittedForQa') actionPanel = checklistPanel(x);
+            else if (staff && x.status === 'PaymentPending') actionPanel = paymentPanel(x);
+            else if (x.status === 'Finalized') actionPanel = `<a class="btn btn-success mb-3" href="/Examinations/Report/${x.id}"><i class="bi bi-file-earmark-medical me-1"></i>Open final report</a>`;
+            else if (role === 'Patient' && x.status === 'PaymentPending')
+                actionPanel = `<div class="alert alert-info">Your examination has been approved. Payment of <strong>${E.money(x.amountDue)}</strong> is due at the billing desk; your report is released as soon as it is recorded.</div>`;
+
+            const body = x.clinicalHidden
+                ? '<div class="text-muted">Clinical details are shown after the examination is final.</div>'
+                : E.clinicalReadOnly(x);
+            const qa = x.qaReviewerName ? `<div class="small text-muted mt-2">QA: ${E.esc(x.qaReviewerName)} · ${E.dt(x.qaReviewedAtUtc)}${x.qaComments ? '<br>' + E.multiline(x.qaComments) : ''}</div>` : '';
+
+            $('#reviewRoot').html(`
+              ${E.header(x)}
+              <div class="mb-3"><a class="btn btn-sm btn-outline-secondary" href="/Examinations"><i class="bi bi-arrow-left me-1"></i>All examinations</a></div>
+              <div class="row g-3"><div class="col-lg-8"><div class="card mb-3"><div class="card-body">${body}${qa}</div></div></div>
+              <div class="col-lg-4">${actionPanel}${x.clinicalHidden ? '' : `<div class="card"><div class="card-header">Status history</div>${E.history(x)}</div>`}</div></div>`);
+        }
+
+        $('#reviewRoot').on('click', '#btnApprove', async function () {
+            const body = { comments: $('#qaComments').val() || null, amountDue: Number($('#qaAmount').val()) };
+            $('[data-chk]').each(function () { body[$(this).data('chk')] = $(this).is(':checked'); });
+            if (!(body.complaintVerified && body.vitalsVerified && body.diagnosisVerified && body.planVerified)) {
+                Toast.warn('Checklist incomplete', 'Tick every item, or return the examination to the doctor.'); return;
+            }
+            $(this).prop('disabled', true);
+            try { paint(await E.approve(id, body)); Toast.success('Approved', 'The examination now waits for payment.'); }
+            catch { $(this).prop('disabled', false); }
+        });
+        $('#reviewRoot').on('click', '#btnReturn', async function () {
+            const c = ($('#qaComments').val() || '').trim();
+            if (!c) { Toast.warn('Comment required', 'Tell the doctor what needs to be corrected.'); return; }
+            $(this).prop('disabled', true);
+            try { paint(await E.sendBack(id, c)); Toast.success('Returned to the doctor'); }
+            catch { $(this).prop('disabled', false); }
+        });
+        $('#reviewRoot').on('click', '#btnPay', async function () {
+            $(this).prop('disabled', true);
+            try {
+                paint(await E.pay(id, { amount: Number($('#payAmount').val()), method: $('#payMethod').val(), reference: $('#payRef').val() || null }));
+                Toast.success('Payment recorded', 'Final report generated.');
+            } catch { $(this).prop('disabled', false); }
+        });
+    });
+</script>
+}

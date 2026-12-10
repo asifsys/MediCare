@@ -1,0 +1,50 @@
+@{
+    // The role is read from the JWT held in sessionStorage, so the server cannot filter here.
+    // We render every item and let sidebar.js hide items that don't match the role.
+    var items = new List<NavItem>
+    {
+        // Four roles: Patient (self-registers), Doctor and QA (created by an Admin), Admin (seeded).
+        new("bi-speedometer2",    "Dashboard",          "/",                      "Patient,Doctor,QA,Admin", true),
+        new("bi-calendar-plus",   "Book Appointment",   "/Appointments/Book",     "Patient"),
+        new("bi-calendar2-check", "Appointments",       "/Appointments",          "Patient,Doctor,Admin"),
+        new("bi-person-badge",    "Find Doctor",        "/Doctors",               "Patient,Admin"),
+        new("bi-clipboard2-pulse","My Examinations",    "/Examinations",          "Patient"),
+        new("bi-clipboard2-pulse","Examinations",       "/Examinations",          "Doctor,Admin"),
+        new("bi-clipboard2-check","QA Review",          "/Examinations",          "QA"),
+        new("bi-bar-chart-line",  "Doctor Report",      "/Examinations/Reports",  "Doctor,QA,Admin"),
+        new("bi-file-medical",    "Reports",            "/Reports",               "Patient,Doctor,Admin"),
+        new("bi-credit-card",     "Billing",            "/Billing",               "Patient,Doctor,QA,Admin"),
+        new("bi-bell",            "Notifications",      "/Notifications",         "Patient,Doctor,QA,Admin"),
+        new("bi-shield-lock",     "Administration", "/Admin",              "Admin"),
+        new("bi-activity",        "Correlation Logs", "/Admin/Logs",        "Admin")
+    };
+}
+<aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+        <i class="bi bi-heart-pulse fs-4 me-2"></i>
+        <span class="fw-bold">MediCare</span>
+    </div>
+
+    <nav class="sidebar-nav" id="sidebarNav">
+        @foreach (var item in items)
+        {
+            <a href="@item.Href"
+               data-roles="@item.Roles"
+               data-href="@item.Href"
+               class="nav-item-role">
+                <i class="bi @item.Icon"></i>
+                <span>@item.Label</span>
+            </a>
+        }
+    </nav>
+
+    <div class="sidebar-footer">
+        <div class="d-flex align-items-center gap-2">
+            <div class="avatar-circle" id="sidebarAvatar">U</div>
+            <div class="flex-grow-1 overflow-hidden">
+                <div class="small fw-semibold text-truncate" id="sidebarUserName">User</div>
+                <div class="text-muted small text-truncate" id="sidebarUserRole">Patient</div>
+            </div>
+        </div>
+    </div>
+</aside>

@@ -1,0 +1,6 @@
+@Doctor.Api_HostAddress = http://localhost:7103
+
+GET {{Doctor.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

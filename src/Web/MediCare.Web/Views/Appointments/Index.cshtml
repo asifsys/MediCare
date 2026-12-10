@@ -1,0 +1,172 @@
+@{
+    ViewData["Title"] = "Appointments";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="text-muted small" id="apptHint"></div>
+    <a class="btn btn-primary btn-sm d-none" id="btnBook" href="/Appointments/Book"><i class="bi bi-calendar-plus me-1"></i>Book appointment</a>
+</div>
+
+<div id="appointmentsGrid"></div>
+
+@section Scripts {
+<script src="~/js/pages/examination.js"></script>
+<script>
+    App.onReady(function () {
+        const role = Auth.currentRole();
+        const isVideo = r => r.type === 1 || r.type === 'Video';
+        const names = {};            // patient user id -> name (Doctor/Admin/QA view)
+        if (role === 'Patient') $('#btnBook').removeClass('d-none');
+        $('#apptHint').text({
+            Patient: 'Your appointments. Join a video visit once the doctor has confirmed it.',
+            Doctor: 'Confirm requests, start telehealth when the patient is online, and examine the patient.',
+            Admin: 'All appointments.', QA: 'All appointments.'
+        }[role] || '');
+
+        const columns = [
+            { key: 'appointmentNo', title: 'Appt #', width: '120px', searchable: true },
+            
+        ];
+        if (role !== 'Doctor') {
+                columns.push({ key: 'doctorNameSnapshot', title: 'Doctor', searchable: true, sortable: true });
+        }
+        if (role !== 'Patient') {
+                columns.push({
+                    key: 'patientFullName', title: 'Patient', searchable: true, sortable: true,
+                    render: (v, row) => `<span data-patient="${Exam.esc(row.patientId || '')}"> ${v ? Exam.esc(v) : '…'}</span>`
+                });
+        }
+        
+        columns.push(
+            { key: 'scheduledAtUtc', title: 'Scheduled', sortable: true, render: v => new Date(v).toLocaleString() },
+            { key: 'type', title: 'Type', render: v => (v === 1 || v === 'Video')
+                ? '<span class="badge bg-info-subtle text-info"><i class="bi bi-camera-video me-1"></i>Video</span>'
+                : '<span class="badge bg-secondary-subtle text-secondary">In-person</span>' },
+            {
+                key: 'status', title: 'Status', sortable: true,
+                render: (v, row) => {
+                    const names = ['Pending', 'Confirmed', 'InProgress', 'Completed', 'Cancelled', 'NoShow'];
+                    const status = typeof v === 'number' ? names[v] : v;
+                    const map = {Pending: 'warning', Confirmed: 'info', Completed: 'success', Cancelled: 'secondary', NoShow: 'danger', InProgress: 'primary' };
+                    const c = map[status] || 'secondary';
+
+                    const online = role === 'Doctor' && isVideo(row) &&
+                        ['Confirmed', 'InProgress'].includes(status)
+                        ? ` <span class="badge bg-secondary" data-presence="${row.id}" title="Is the patient in the video room?">Patient: …</span>`
+                        : '';
+
+                    return `<span class="badge bg-${c}-subtle text-${c} border border-${c}-subtle">${status || 'Unknown'}</span>${online}`;
+                }
+            },
+            { key: 'consultationFee', title: 'Fee', align: 'end', render: v => '$' + Number(v || 0).toFixed(2) }
+        );
+
+        const grid = new DynamicGrid({
+            el: '#appointmentsGrid', title: 'Appointments', url: '/appointments/mine', pageSize: 20,
+            defaultSort: { by: 'scheduledAtUtc', dir: 'desc' },
+            columns,
+
+                rowActions: row => {
+
+                    // C# AppointmentStatus enum mapping
+                    const statusMap = {0: 'pending', 1: 'confirmed', 2: 'inprogress', 3: 'completed', 4: 'cancelled', 5: 'noshow' };
+
+                    // C# AppointmentType enum mapping
+                    const typeMap = {1: 'inperson', 2: 'video'};
+
+                    const currentRole = String(role || '').trim().toLowerCase();
+
+                    const status = typeof row.status === 'number' ? statusMap[row.status] || 'unknown' : String(row.status || '').trim().toLowerCase();
+
+                    const type = typeof row.type === 'number' ? typeMap[row.type] || 'unknown': String(row.type || '').trim().toLowerCase();
+
+                    const id = String(row.id || '');
+
+                    const isVideo = type === 'video';
+
+                    const isOpen = ['pending', 'confirmed', 'inprogress'].includes(status);
+
+                    const isLive = ['confirmed', 'inprogress'].includes(status);
+
+                    // Button generator
+                    const b = (act, cls, icon, label) => ` <button type="button" class="btn btn-sm btn-${cls} me-1 mb-1" data-act="${act}" data-id="${Exam.esc(id)}">
+                    <i class="bi bi-${icon} me-1"></i> ${label} </button>`;
+                    let html = '';
+
+                    // DOCTOR
+                    if (currentRole === 'doctor') {
+
+                        if (status === 'pending') { html += b('confirm', 'success', 'check2', 'Confirm');}
+
+                        if (isVideo && isLive) { html += b('room', 'info', 'camera-video', 'Telehealth'); }
+
+                        if (isOpen) { html += b('exam', 'primary', 'clipboard2-pulse', 'Examine'); }
+                    }
+
+                    // ADMIN
+                    else if (currentRole === 'admin') {
+
+                        if (status === 'pending') {html += b('confirm', 'success', 'check2', 'Confirm'); }
+                    }
+
+                    // PATIENT
+                    else if (currentRole === 'patient') {
+
+                        if (isVideo && isLive) {html += b('room', 'primary',  'camera-video', 'Join Video');}
+                    }
+
+                    // QA
+                    else if (currentRole === 'qa') {
+                        // No appointment actions currently configured for QA.
+                    }
+
+                    // CANCEL
+                    if (isOpen && currentRole !== 'qa') { html += b('cancel', 'outline-secondary', 'x', 'Cancel');}
+
+                    return html || '<span class="text-muted small">No actions available</span>';
+                },
+
+            // After each page of rows: fill in patient names and the "patient online" indicators.
+            onLoaded: items => { if (role !== 'Patient') fillNames(items); pollPresence(); }
+        });
+
+        async function fillNames(items) {
+
+           const ids = [...new Set(items.map(i => i.userId))].filter(id => !names[id]);
+            await Promise.all(ids.map(async id => {
+                try { const r = await Api.get('/patients/by-user/' + id, { silent: true }); const p = r.data || r; names[id] = (p.firstName + ' ' + p.lastName).trim(); }
+                catch { names[id] = 'Patient'; }
+            }));
+            $('[data-patient]').each(function () { const n = names[$(this).data('patient')]; if (n) $(this).text(n); });
+        }
+
+        async function pollPresence() {
+            if (role !== 'Doctor') return;
+            const $els = $('[data-presence]');
+            for (const el of $els.toArray()) {
+                const p = await Telehealth.presence($(el).data('presence'));
+                const on = !!(p && p.patientOnline);
+                $(el).text(on ? 'patient online' : 'patient: not yet').toggleClass('bg-success', on).toggleClass('bg-secondary', !on);
+            }
+        }
+        if (role === 'Doctor') setInterval(pollPresence, 15000);
+
+        $('#appointmentsGrid').on('click', 'button[data-act]', async function (e) {
+            e.stopPropagation();
+            const act = $(this).data('act'), id = $(this).data('id');
+            if (act === 'room') { location.href = '/Telehealth/Room/' + id; }
+            else if (act === 'exam') {
+                try { const x = await Exam.start(id); location.href = '/Examinations/Edit/' + x.id; } catch { }
+            } else if (act === 'confirm') {
+                try { await Api.post(`/appointments/${id}/confirm`, {}); Toast.success('Appointment confirmed'); grid.refresh(); } catch { }
+            } else if (act === 'cancel') {
+                if (!confirm('Cancel this appointment?')) return;
+                const reason = prompt('Reason for cancellation:', 'Changed plans');
+                if (!reason) return;
+                try { await Api.post(`/appointments/${id}/cancel`, { reason }); Toast.success('Appointment cancelled'); grid.refresh(); } catch { }
+            }
+        });
+    });
+</script>
+<script src="~/js/components/telehealth.js"></script>
+}

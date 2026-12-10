@@ -1,0 +1,161 @@
+@{
+    ViewData["Title"] = "Book an appointment";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div><h4 class="fw-bold mb-0">Book an appointment</h4><div class="text-muted small">Choose a doctor, then one of the free time slots.</div></div>
+    <a class="btn btn-sm btn-outline-secondary" href="/Appointments"><i class="bi bi-calendar-check me-1"></i>My appointments</a>
+</div>
+
+<div id="bookRoot" class="row g-3">
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header d-flex gap-2 align-items-center"><i class="bi bi-person-badge"></i><span>1. Doctor</span>
+                <input id="docSearch" class="form-control form-control-sm ms-auto" style="max-width:180px" placeholder="Search name…"></div>
+            <div class="list-group list-group-flush" id="doctorList" style="max-height:480px;overflow:auto"><div class="p-3 text-muted">Loading doctors…</div></div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-clock me-1"></i>2. Date and time <span class="text-muted small ms-2" id="chosenDoctor"></span></div>
+            <div class="card-body" id="slotArea"><div class="text-muted">Select a doctor to see free slots.</div></div>
+        </div>
+        <div class="card">
+            <div class="card-header"><i class="bi bi-card-checklist me-1"></i>3. Visit details</div>
+            <div class="card-body">
+                <div class="btn-group mb-3" role="group">
+                    <input type="radio" class="btn-check" name="visitType" id="typeVideo" value="1" checked><label class="btn btn-outline-primary" for="typeVideo"><i class="bi bi-camera-video me-1"></i>Video consultation</label>
+                    <input type="radio" class="btn-check" name="visitType" id="typeInPerson" value="0"><label class="btn btn-outline-primary" for="typeInPerson"><i class="bi bi-hospital me-1"></i>In-person</label>
+                </div>
+                <div class="mb-3"><label class="form-label">Reason for visit (optional)</label><textarea id="reason" class="form-control" rows="2" maxlength="500"></textarea></div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <div id="summary" class="small text-muted">No slot selected.</div>
+                    <button class="btn btn-primary" id="btnBook" disabled><i class="bi bi-calendar-plus me-1"></i>Confirm booking</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/js/core/slots.js"></script>
+
+<script>
+    App.onReady(async function () {
+        if (!Auth.requireRole(['Patient'], '#bookRoot')) return;
+
+        // A patient must have a profile before booking.
+        if (window.Profile && !(await Profile.ensure())) return;
+
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let doctors = [], doctor = null, chosen = null;
+        const wanted = new URLSearchParams(location.search).get('doctor');
+
+        // Get patient name from existing cached profile
+        const patientFullName = Profile.getFullName();
+
+        function renderDoctors(filter) {
+            const f = (filter || '').toLowerCase();
+            const html = doctors.filter(d => (d.firstName + ' ' + d.lastName).toLowerCase().includes(f)).map(d => `
+                <button type="button" class="list-group-item list-group-item-action ${doctor && doctor.id === d.id ? 'active' : ''}" data-doc="${d.id}">
+                  <div class="d-flex justify-content-between"><strong>Dr. ${esc(d.firstName)} ${esc(d.lastName)}</strong><span>$${Number(d.consultationFee || 0).toFixed(2)}</span></div>
+                  <div class="small ${doctor && doctor.id === d.id ? '' : 'text-muted'}">${d.yearsExperience || 0} yrs experience${d.isVerified ? ' · verified' : ''}</div></button>`).join('');
+            $('#doctorList').html(html || '<div class="p-3 text-muted">No doctors found.</div>');
+        }
+
+        async function pickDoctor(id) {
+            doctor = doctors.find(d => d.id === id); chosen = null; updateSummary();
+            renderDoctors($('#docSearch').val());
+            $('#chosenDoctor').text('Dr. ' + doctor.firstName + ' ' + doctor.lastName);
+            $('#slotArea').html('<div class="text-muted">Loading free slots…</div>');
+            // The doctor's weekly availability and the already-booked times come from two different services. Load
+            // them independently: if the appointment service cannot answer, the doctor's slots must still show
+            // (before, one failed call blanked the whole picker with "Could not load slots").
+            let availability = [], notes = [];
+            try {
+                const det = await Api.get('/doctors/' + doctor.id, { silent: true });
+                const d = det.data || det;
+                doctor = Object.assign({}, doctor, d);
+                availability = d.availability || [];
+            } catch (xhr) { notes.push('Could not load this doctor\'s availability (' + (xhr && xhr.status ? 'HTTP ' + xhr.status : 'no answer') + ').'); }
+
+            let taken = [];
+            try {
+                const t = await Api.get('/appointments/taken?doctorId=' + doctor.userId + '&fromUtc=' + encodeURIComponent(new Date().toISOString()) + '&toUtc=' + encodeURIComponent(new Date(Date.now() + 15 * 86400000).toISOString()), { silent: true });
+                taken = (t.data || t) || [];
+            } catch (xhr) { notes.push('Already-booked times could not be checked (appointment service HTTP ' + (xhr && xhr.status ? xhr.status : 'no answer') + '); a slot may turn out to be taken when you confirm.'); }
+
+            const days = Slots.generate(availability, taken, new Date(), 14, 30);
+            let html = notes.map(n => `<div class="alert alert-warning py-2 small">${esc(n)}</div>`).join('');
+            if (days.length) {
+                html += days.map(day => `
+                    <div class="mb-2"><div class="fw-semibold small mb-1">${day.day.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</div>
+                    <div class="d-flex flex-wrap gap-1">${day.slots.map(s => `<button type="button" class="btn btn-sm btn-outline-primary" data-slot="${s.iso}" data-label="${day.date} ${s.label}">${s.label}</button>`).join('')}</div></div>`).join('');
+            } else {
+                html += availability.length
+                    ? '<div class="alert alert-info small">All of this doctor\'s slots in the next 14 days are taken. Pick another doctor, or request a specific time below.</div>'
+                    : '<div class="alert alert-info small">This doctor has not published weekly availability yet (an Admin adds it under Doctors). You can request a specific time below; the doctor will confirm it.</div>';
+            }
+            // Always offer a manual request, so booking never depends on the published slots.
+            html += `<hr class="my-3"><div class="small fw-semibold mb-1">Or request a specific date and time</div>
+                <div class="d-flex gap-2 align-items-center"><input type="datetime-local" class="form-control form-control-sm" id="manualWhen" style="max-width:230px">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnManual">Use this time</button></div>`;
+            $('#slotArea').html(html);
+        }
+
+        function updateSummary() {
+            $('#btnBook').prop('disabled', !(doctor && chosen));
+            $('#summary').html(doctor && chosen ? `Dr. ${esc(doctor.lastName)} · <strong>${esc(chosen.label)}</strong> · fee $${Number(doctor.consultationFee || 0).toFixed(2)}` : 'No slot selected.');
+        }
+
+        $('#doctorList').on('click', '[data-doc]', function () { pickDoctor($(this).data('doc')); });
+        $('#docSearch').on('input', function () { renderDoctors(this.value); });
+        $('#slotArea').on('click', '#btnManual', function () {
+            const v = $('#manualWhen').val();
+            if (!v) { Toast.warn('Pick a date and time first'); return; }
+            const when = new Date(v);
+            if (isNaN(when) || when.getTime() < Date.now() + 30 * 60000) { Toast.warn('Choose a time at least 30 minutes from now'); return; }
+            $('#slotArea [data-slot]').removeClass('active');
+            chosen = { iso: when.toISOString(), label: when.toLocaleString() };
+            updateSummary();
+            Toast.success('Time selected', chosen.label);
+        });
+        $('#slotArea').on('click', '[data-slot]', function () {
+            $('#slotArea [data-slot]').removeClass('active'); $(this).addClass('active');
+            chosen = { iso: $(this).data('slot'), label: $(this).data('label') };
+            updateSummary();
+        });
+
+        $('#btnBook').on('click', async function () {
+
+            if (!doctor || !chosen) return;
+            $(this).prop('disabled', true);
+            try {
+                await Api.post('/appointments', {
+                    patientId: Auth.currentUserId(),
+                    patientFullName: patientFullName,
+
+                    // IMPORTANT: the appointment stores the doctor's LOGIN (user) id. The doctor's list of appointments,
+                    // the telehealth room and the examination all identify the doctor by that id, not by the profile id.
+                    doctorId: doctor.userId,
+                    doctorNameSnapshot: 'Dr. ' + doctor.firstName + ' ' + doctor.lastName,
+                    scheduledAtUtc: chosen.iso,
+                    durationMinutes: doctor.availability?.[0]?.slotMinutes || 30,
+                    type: parseInt($('input[name=visitType]:checked').val(), 10),
+                    reason: $('#reason').val() || null,
+                    consultationFee: doctor.consultationFee
+                }, { idempotencyKey: Api.uuid() });
+                Toast.success('Appointment booked', 'The doctor will confirm it shortly.');
+                setTimeout(() => location.href = '/Appointments', 600);
+            } catch { $(this).prop('disabled', false); }
+        });
+
+        try {
+            const r = await Api.get('/doctors?page=1&size=100');
+            doctors = (r.data || r).items || [];
+            renderDoctors();
+            if (wanted && doctors.some(d => d.id === wanted)) pickDoctor(wanted);
+        } catch { $('#doctorList').html('<div class="p-3 text-danger">Could not load doctors.</div>'); }
+    });
+</script>
+}

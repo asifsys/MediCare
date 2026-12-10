@@ -1,0 +1,30 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/MediCare.Common/MediCare.Common.csproj" />
+    <Project Path="src/BuildingBlocks/MediCare.EventBus/MediCare.EventBus.csproj" />
+    <Project Path="src/BuildingBlocks/MediCare.Observability/MediCare.Observability.csproj" />
+    <Project Path="src/BuildingBlocks/MediCare.Resilience/MediCare.Resilience.csproj" />
+    <Project Path="src/BuildingBlocks/MediCare.SharedKernel/MediCare.SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Gateway/">
+    <Project Path="src/Gateway/MediCare.Gateway/MediCare.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/src/Services/">
+    <Project Path="src/Services/Appointment.Api/Appointment.Api.csproj" />
+    <Project Path="src/Services/Doctor.Api/Doctor.Api.csproj" />
+    <Project Path="src/Services/Examination.Api/Examination.Api.csproj" />
+    <Project Path="src/Services/Identity.Api/Identity.Api.csproj" />
+    <Project Path="src/Services/Notification.Api/Notification.Api.csproj" />
+    <Project Path="src/Services/Patient.Api/Patient.Api.csproj" />
+    <Project Path="src/Services/Payment.Api/Payment.Api.csproj" />
+    <Project Path="src/Services/Report.Api/Report.Api.csproj" />
+    <Project Path="src/Services/Telemedicine.Api/Telemedicine.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Web/">
+    <Project Path="src/Web/MediCare.Web/MediCare.Web.csproj" Id="70075bb6-fe0e-47be-9c4b-fbce121496ef" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Examination.Api.Tests/Examination.Api.Tests.csproj" />
+  </Folder>
+</Solution>

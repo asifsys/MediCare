@@ -1,0 +1,261 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@model MediCare.Web.Models.Doctors.CreateDoctorViewModel
+@{
+    ViewData["Title"] = "Create New Doctor";
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h3 class="fw-bold mb-1">Create New Doctor</h3>
+            <p class="text-muted mb-0">Admin workflow · Creates a login account with the Doctor role and its profile.</p>
+        </div>
+        @Html.ActionLink("Back to Administration", "Index", "Admin", null,
+            new { @class = "btn btn-outline-secondary" })
+    </div>
+
+    <div class="alert alert-info">
+        A new Doctor login will be created. The authenticated Admin performs this operation.
+        The new doctor's account ID is stored in <code>DoctorProfile.UserId</code>; it must not be replaced with the Admin's ID.
+    </div>
+    <div id="createError" class="alert alert-danger d-none" role="alert"></div>
+
+    @using (Html.BeginForm("Create", "Doctors", FormMethod.Post, new { id = "createDoctorForm", novalidate = "novalidate" }))
+    {
+        @Html.AntiForgeryToken()
+        @Html.ValidationSummary(false, "", new { @class = "text-danger mb-3" })
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header fw-semibold">Doctor account and profile</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.FirstName, "First name *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.FirstName, new { @class = "form-control", maxlength = "100", required = "required" })
+                        @Html.ValidationMessageFor(m => m.FirstName, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.LastName, "Last name *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.LastName, new { @class = "form-control", maxlength = "100", required = "required" })
+                        @Html.ValidationMessageFor(m => m.LastName, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.Email, "Doctor login email *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.Email, new { @class = "form-control", type = "email", maxlength = "320", required = "required", autocomplete = "off" })
+                        @Html.ValidationMessageFor(m => m.Email, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.InitialPassword, "Temporary password *", new { @class = "form-label" })
+                        @Html.PasswordFor(m => m.InitialPassword, new { @class = "form-control", minlength = "8", maxlength = "100", required = "required", autocomplete = "new-password" })
+                        @Html.ValidationMessageFor(m => m.InitialPassword, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.LicenseNumber, "Medical license number *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.LicenseNumber, new { @class = "form-control", maxlength = "50", required = "required" })
+                        @Html.ValidationMessageFor(m => m.LicenseNumber, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.SpecialtyId, "Specialty *", new { @class = "form-label" })
+                        @Html.DropDownListFor(m => m.SpecialtyId, Model.Specialties, "-- Select specialty --",
+                            new { @class = "form-select", required = "required" })
+                        @Html.ValidationMessageFor(m => m.SpecialtyId, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.ConsultationFee, "Consultation fee *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.ConsultationFee, new { @class = "form-control", type = "number", min = "0", max = "9999999", step = "0.01", required = "required" })
+                        @Html.ValidationMessageFor(m => m.ConsultationFee, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.YearsExperience, "Years of experience *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.YearsExperience, new { @class = "form-control", type = "number", min = "0", max = "80", required = "required" })
+                        @Html.ValidationMessageFor(m => m.YearsExperience, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-12">
+                        @Html.LabelFor(m => m.Bio, "Professional biography", new { @class = "form-label" })
+                        @Html.TextAreaFor(m => m.Bio, 3, 0, new { @class = "form-control", maxlength = "2000", placeholder = "Qualifications and clinical experience" })
+                        @Html.ValidationMessageFor(m => m.Bio, "", new { @class = "text-danger" })
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header fw-semibold">Required availability slot</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.AvailableDate, "Available date *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.AvailableDate, "{0:yyyy-MM-dd}",
+                            new { @class = "form-control", type = "date", min = DateTime.Today.ToString("yyyy-MM-dd"), required = "required" })
+                        @Html.ValidationMessageFor(m => m.AvailableDate, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.SlotMinutes, "Consultation slot duration *", new { @class = "form-label" })
+                        @Html.DropDownListFor(m => m.SlotMinutes, new List<SelectListItem>
+                        {
+                            new("15 minutes", "15"), new("20 minutes", "20"), new("30 minutes", "30"),
+                            new("45 minutes", "45"), new("60 minutes", "60")
+                        }, "-- Select duration --", new { @class = "form-select", required = "required" })
+                        @Html.ValidationMessageFor(m => m.SlotMinutes, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.StartTime, "Start time *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.StartTime, "{0:HH\\:mm}", new { @class = "form-control", type = "time", required = "required" })
+                        @Html.ValidationMessageFor(m => m.StartTime, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="col-md-6">
+                        @Html.LabelFor(m => m.EndTime, "End time *", new { @class = "form-label" })
+                        @Html.TextBoxFor(m => m.EndTime, "{0:HH\\:mm}", new { @class = "form-control", type = "time", required = "required" })
+                        @Html.ValidationMessageFor(m => m.EndTime, "", new { @class = "text-danger" })
+                    </div>
+                </div>
+                <p class="text-muted small mt-3 mb-0">
+                    Your current domain stores a weekly weekday/time window. The selected date is used to determine its weekday;
+                    it is not persisted as a one-off calendar date by the existing AvailabilitySlot entity.
+                </p>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+            @Html.ActionLink("Cancel", "Index", "Admin", null, new { @class = "btn btn-outline-secondary" })
+            <button id="createDoctorSubmit" type="submit" class="btn btn-primary">
+                <span class="spinner-border spinner-border-sm me-2 d-none" aria-hidden="true"></span>
+                Create Doctor
+            </button>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const form = document.getElementById('createDoctorForm');
+            const errorBox = document.getElementById('createError');
+            const submit = document.getElementById('createDoctorSubmit');
+            const spinner = submit.querySelector('.spinner-border');
+            const specialtySelect = document.getElementById('SpecialtyId');
+            const dateInput = document.getElementById('AvailableDate');
+            function showError(message) {
+                errorBox.textContent = message;
+                errorBox.classList.remove('d-none');
+            }
+
+            async function loadSpecialties() {
+                if (!Auth.hasValidToken() || Auth.currentRole() !== 'Admin') {
+                    showError('Administrator access is required. Sign in with an Admin account.');
+                    form.classList.add('d-none');
+                    return;
+                }
+                try {
+                    const response = await Api.get('/doctors/specialties');
+                    const data = response.data || response;
+                    (Array.isArray(data) ? data : data.items || []).forEach(item => {
+                        const option = document.createElement('option');
+                        option.value = item.id;
+                        option.textContent = item.name;
+                        specialtySelect.appendChild(option);
+                    });
+                } catch {
+                    showError('Could not load specialties. Check that Doctor.Api and the gateway are running.');
+                }
+            }
+
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                errorBox.classList.add('d-none');
+                if (!form.reportValidity()) return;
+
+                const start = document.getElementById('StartTime').value;
+                const end = document.getElementById('EndTime').value;
+                if (!start || !end || end <= start) {
+                    showError('End time must be after start time.');
+                    return;
+                }
+                const selectedDate = new Date(dateInput.value + 'T00:00:00');
+                const today = new Date(); today.setHours(0, 0, 0, 0);
+                if (!dateInput.value || Number.isNaN(selectedDate.getTime()) || selectedDate < today) {
+                    showError('Choose today or a future availability date.');
+                    return;
+                }
+
+                const minutes = Number(document.getElementById('SlotMinutes').value);
+                const [sh, sm] = start.split(':').map(Number);
+                const [eh, em] = end.split(':').map(Number);
+                if (minutes < 5 || minutes > 120 || minutes > ((eh * 60 + em) - (sh * 60 + sm))) {
+                    showError('Slot duration must be between 5 and 120 minutes and fit in the availability window.');
+                    return;
+                }
+
+                const values = Object.fromEntries(new FormData(form));
+                submit.disabled = true; spinner.classList.remove('d-none');
+                let accountId = null;
+                let profileId = null;
+                // Remember which of the five steps is running so a failure says exactly where it happened.
+                let step = 'creating the login account';
+                try {
+                    const accountResponse = await Api.post('/admin/users/doctors', {
+                        email: values.Email,
+                        password: values.InitialPassword,
+                        fullName: `${values.FirstName.trim()} ${values.LastName.trim()}`
+                    });
+                    const account = accountResponse.data || accountResponse;
+                    accountId = account.id;
+
+                    step = 'creating the doctor profile';
+                    const profileResponse = await Api.post('/doctors', {
+                        userId: accountId,
+                        firstName: values.FirstName.trim(),
+                        lastName: values.LastName.trim(),
+                        licenseNumber: values.LicenseNumber.trim(),
+                        consultationFee: Number(values.ConsultationFee),
+                        yearsExperience: Number(values.YearsExperience)
+                    });
+                    const profile = profileResponse.data || profileResponse;
+                    profileId = profile.id;
+
+                    step = 'saving the doctor biography and fee';
+                    await Api.put('/doctors/' + profileId, {
+                        id: profileId,
+                        bio: values.Bio || null,
+                        consultationFee: Number(values.ConsultationFee)
+                    });
+
+                    step = 'adding the specialty';
+                    await Api.post('/doctors/' + profileId + '/specialties', {
+                        specialtyId: values.SpecialtyId
+                    });
+
+                    step = 'adding the availability window';
+                    const selected = new Date(values.AvailableDate + 'T00:00:00');
+                    await Api.post('/doctors/' + profileId + '/availability', {
+                        dayOfWeek: selected.getDay(),
+                        startTime: start + ':00',
+                        endTime: end + ':00',
+                        slotMinutes: minutes
+                    });
+
+                    Toast.success('Doctor account and profile created successfully.');
+                    window.location.href = '/Admin';
+                } catch (error) {
+                    // Best-effort compensation for this multi-service workflow.
+                    if (profileId) {
+                        try { await Api.del('/doctors/' + profileId, { silent: true }); } catch {}
+                    }
+                    if (accountId) {
+                        try { await Api.del('/admin/users/doctors/' + accountId, { silent: true }); } catch {}
+                    }
+                    const message = Api.errorMessage(error);
+                    const network = error && error.status === 0
+                        ? ' (no response from the server: check that the gateway on port 7201 and the service are running)' : '';
+                    showError('Doctor creation failed while ' + step + ': ' + String(message) + network +
+                        '. The partly created account/profile was removed; fix the problem and try again.');
+                } finally {
+                    submit.disabled = false; spinner.classList.add('d-none');
+                }
+            });
+
+            loadSpecialties();
+        })();
+    </script>
+}

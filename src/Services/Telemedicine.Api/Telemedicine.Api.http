@@ -1,0 +1,6 @@
+@Telemedicine.Api_HostAddress = http://localhost:7108
+
+GET {{Telemedicine.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

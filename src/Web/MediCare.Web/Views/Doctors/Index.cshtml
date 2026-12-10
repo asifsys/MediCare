@@ -1,0 +1,128 @@
+﻿@{
+    ViewData["Title"] = "Find a Doctor";
+}
+
+<div id="doctorsGrid"></div>
+
+@section Scripts {
+<script>
+    // Wait for sign-in: the page HTML loads before the person has signed in, so data requests made at
+    // DOM-ready failed with 401 and left every list and number empty until a manual refresh.
+    App.onReady(function () {
+        new DynamicGrid({
+            el: '#doctorsGrid',
+            title: 'Find a Doctor',
+            url: '/doctors',
+            pageSize: 20,
+            defaultSort: { by: 'rating', dir: 'desc' },
+            columns: [
+                { key: 'firstName', title: 'First Name', sortable: true },
+                { key: 'lastName',  title: 'Last Name',  sortable: true },
+                { key: 'licenseNumber', title: 'License' },
+                { key: 'consultationFee', title: 'Fee', sortable: true,
+                  render: v => '$' + Number(v || 0).toFixed(2) },
+                { key: 'yearsExperience', title: 'Exp.', align: 'end', sortable: true },
+                { key: 'rating', title: 'Rating', align: 'end', sortable: true,
+                  render: v => {
+                      const r = Math.round(Number(v) || 0);
+                      return Array.from({ length: 5 }, (_, i) =>
+                          `<i class="bi bi-star${i < r ? '-fill' : ''} text-warning small"></i>`).join('');
+                  } },
+                { key: 'isVerified', title: 'Verified',
+                  render: v => v ? '<i class="bi bi-check-circle-fill text-success"></i>'
+                                 : '<i class="bi bi-dash text-muted"></i>' }
+            ],
+            rowActions: row => `
+                <button class="btn btn-sm btn-primary" data-act="book" data-id="${row.id}">
+                    <i class="bi bi-calendar-plus me-1"></i>Book
+                </button>`
+        });
+
+        $('#doctorsGrid').on('click', 'button[data-act="book"]', async function (e) {
+            e.stopPropagation();
+            const doctorId = $(this).data('id');
+            // The slot-based page only shows times the doctor really offers and that are still free.
+            location.href = '/Appointments/Book?doctor=' + encodeURIComponent(doctorId);
+        });
+    });
+
+    function openBookingModal(doc) {
+        const html = `
+            <div class="modal fade" id="bookApptModal" tabindex="-1">
+              <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                  <div class="modal-header">
+                    <h5 class="modal-title">Book with Dr. ${esc(doc.lastName)}</h5>
+                    <button class="btn-close" data-bs-dismiss="modal"></button>
+                  </div>
+                  <form id="bookApptForm">
+                    <div class="modal-body">
+                      <div class="mb-3">
+                        <label class="form-label">Date &amp; time</label>
+                        <input type="datetime-local" class="form-control" name="scheduledAt" required>
+                      </div>
+                      <div class="mb-3">
+                        <label class="form-label">Type</label>
+                        <select class="form-select" name="type">
+                          <option value="1">Video consultation</option>
+                          <option value="0">In-person visit</option>
+                        </select>
+                      </div>
+                      <div class="mb-3">
+                        <label class="form-label">Reason (optional)</label>
+                        <textarea class="form-control" name="reason" rows="2"></textarea>
+                      </div>
+                      <div class="alert alert-info small mb-0">
+                        Fee: <strong>$${Number(doc.consultationFee).toFixed(2)}</strong>
+                      </div>
+                    </div>
+                    <div class="modal-footer">
+                      <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                      <button type="submit" class="btn btn-primary">
+                        <span class="spinner-border spinner-border-sm d-none me-2"></span>Confirm
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>`;
+
+        $('#bookApptModal').remove();
+        $('body').append(html);
+        const m = new bootstrap.Modal('#bookApptModal');
+        m.show();
+
+        $('#bookApptForm').on('submit', async function (e) {
+            e.preventDefault();
+            const $btn = $(this).find('button[type=submit]');
+            $btn.find('.spinner-border').removeClass('d-none').prop('disabled', true);
+            const f = Object.fromEntries(new FormData(this));
+            const payload = {
+                patientId: Auth.currentUserId(),
+                doctorId: doc.id,
+                doctorNameSnapshot: `Dr. ${doc.firstName} ${doc.lastName}`,
+                scheduledAtUtc: new Date(f.scheduledAt).toISOString(),
+                durationMinutes: 30,
+                type: parseInt(f.type, 10),
+                reason: f.reason || null,
+                consultationFee: doc.consultationFee
+            };
+            try {
+                await Api.post('/appointments', payload, { idempotencyKey: Api.uuid() });
+                Toast.success('Appointment booked');
+                m.hide();
+                setTimeout(() => location.href = '/Appointments', 400);
+            } catch {} finally {
+                $btn.find('.spinner-border').addClass('d-none').prop('disabled', false);
+            }
+        });
+
+        $('#bookApptModal').one('hidden.bs.modal', () => $('#bookApptModal').remove());
+    }
+
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c =>
+            ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+</script>
+}

@@ -1,0 +1,303 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MediCare — Online Medical Consultation</title>
+
+    <link rel="stylesheet" href="lib/bootstrap.min.css" />
+    <link rel="stylesheet" href="lib/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="css/site.css" />
+    <link rel="stylesheet" href="css/grid.css" />
+</head>
+<body>
+
+    <!-- ============================================================
+         LOGIN MODAL — shown immediately if no valid token
+         ============================================================ -->
+    <div class="modal fade" id="loginModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content shadow-lg border-0 rounded-4">
+                <div class="modal-body p-0">
+                    <div class="row g-0">
+
+                        <!-- Left panel: branding -->
+                        <div class="col-md-5 d-none d-md-flex align-items-center justify-content-center bg-primary-gradient text-white rounded-start-4 p-4">
+                            <div class="text-center">
+                                <i class="bi bi-heart-pulse display-3 mb-3 d-block"></i>
+                                <h3 class="fw-bold mb-2">MediCare</h3>
+                                <p class="small mb-0 opacity-75">
+                                    Book appointments, consult doctors over video, and access your medical reports — all in one place.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Right panel: forms -->
+                        <div class="col-md-7 p-4 p-md-5">
+                            <ul class="nav nav-pills nav-justified mb-4" role="tablist">
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link active fw-semibold" id="tabLoginBtn"
+                                            data-bs-toggle="pill" data-bs-target="#tabLogin"
+                                            type="button" role="tab">
+                                        Sign In
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link fw-semibold" id="tabRegisterBtn"
+                                            data-bs-toggle="pill" data-bs-target="#tabRegister"
+                                            type="button" role="tab">
+                                        Register
+                                    </button>
+                                </li>
+                            </ul>
+
+                            <div class="tab-content">
+                                <!-- Login form -->
+                                <div class="tab-pane fade show active" id="tabLogin" role="tabpanel">
+                                    <form id="formLogin" novalidate>
+                                        <div class="mb-3">
+                                            <label class="form-label small text-muted">Email</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light border-end-0">
+                                                    <i class="bi bi-envelope"></i>
+                                                </span>
+                                                <input type="email" class="form-control border-start-0"
+                                                       name="email" placeholder="you@example.com" required autocomplete="username">
+                                            </div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label small text-muted">Password</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light border-end-0">
+                                                    <i class="bi bi-lock"></i>
+                                                </span>
+                                                <input type="password" class="form-control border-start-0"
+                                                       name="password" placeholder="••••••••" required autocomplete="current-password">
+                                            </div>
+                                        </div>
+                                        <div class="invalid-feedback d-block text-danger small mb-2" id="loginError"></div>
+                                        <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">
+                                            <span class="spinner-border spinner-border-sm d-none me-2" role="status"></span>
+                                            Sign In
+                                        </button>
+                                    </form>
+                                </div>
+
+                                <!-- Register form -->
+                                <div class="tab-pane fade" id="tabRegister" role="tabpanel">
+                                    <form id="formRegister" novalidate>
+                                        <div class="row g-2 mb-3">
+                                            <div class="col-6">
+                                                <label class="form-label small text-muted">First Name</label>
+                                                <input class="form-control" name="firstName" required>
+                                            </div>
+                                            <div class="col-6">
+                                                <label class="form-label small text-muted">Last Name</label>
+                                                <input class="form-control" name="lastName" required>
+                                            </div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label small text-muted">Email</label>
+                                            <input type="email" class="form-control" name="email" required>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label small text-muted">Password</label>
+                                            <input type="password" class="form-control" name="password" required minlength="8">
+                                            <div class="form-text">Minimum 8 characters.</div>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label small text-muted">I am a</label>
+                                            <select class="form-select" name="role" required>
+                                                <option value="Patient" selected>Patient</option>
+                                                <option value="Doctor">Doctor</option>
+                                            </select>
+                                        </div>
+                                        <div class="invalid-feedback d-block text-danger small mb-2" id="registerError"></div>
+                                        <button type="submit" class="btn btn-success w-100 fw-semibold py-2">
+                                            <span class="spinner-border spinner-border-sm d-none me-2" role="status"></span>
+                                            Create Account
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+
+                            <hr class="my-4">
+                            <div class="d-grid gap-2">
+                                <a class="btn btn-outline-danger" href="https://localhost:7101/api/auth/oauth2/google/challenge">
+                                    <i class="bi bi-google me-2"></i>Continue with Google
+                                </a>
+                                <a class="btn btn-outline-primary" href="https://localhost:7101/api/auth/oauth2/microsoft/challenge">
+                                    <i class="bi bi-microsoft me-2"></i>Continue with Microsoft
+                                </a>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         APP SHELL
+         ============================================================ -->
+    <div class="app d-none" id="appShell">
+
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-brand">
+                <i class="bi bi-heart-pulse fs-4 me-2"></i>
+                <span class="fw-bold">MediCare</span>
+            </div>
+            <nav class="sidebar-nav" id="sidebarNav">
+                <!-- populated by sidebar.js -->
+            </nav>
+            <div class="sidebar-footer">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="avatar-circle" id="sidebarAvatar">U</div>
+                    <div class="flex-grow-1 overflow-hidden">
+                        <div class="small fw-semibold text-truncate" id="sidebarUserName">User</div>
+                        <div class="text-muted small text-truncate" id="sidebarUserRole">Patient</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main -->
+        <div class="main">
+            <!-- Topbar -->
+            <header class="topbar">
+                <button class="btn btn-link text-dark d-lg-none" id="btnToggleSidebar">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+
+                <div class="flex-grow-1">
+                    <h5 class="mb-0 fw-semibold" id="pageTitle">Dashboard</h5>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    <!-- Notifications bell -->
+                    <div class="dropdown">
+                        <button class="btn btn-light position-relative rounded-circle" data-bs-toggle="dropdown"
+                                data-bs-auto-close="outside" id="btnBell" aria-expanded="false">
+                            <i class="bi bi-bell fs-5"></i>
+                            <span id="notifBadge"
+                                  class="badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle d-none">0</span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-0" style="width:380px;">
+                            <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+                                <strong>Notifications</strong>
+                                <button class="btn btn-sm btn-link text-decoration-none p-0" id="btnMarkAllRead">
+                                    Mark all read
+                                </button>
+                            </div>
+                            <div id="notifList" style="max-height:400px;overflow-y:auto;">
+                                <div class="text-center text-muted py-5 small">No notifications</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- User menu -->
+                    <div class="dropdown">
+                        <button class="btn btn-light dropdown-toggle rounded-pill" data-bs-toggle="dropdown">
+                            <i class="bi bi-person-circle me-1"></i>
+                            <span id="topbarUserName">Account</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow border-0">
+                            <li><a class="dropdown-item" href="#/profile"><i class="bi bi-person me-2"></i>Profile</a></li>
+                            <li><a class="dropdown-item" href="#/notifications"><i class="bi bi-bell me-2"></i>Notifications</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <button class="dropdown-item text-danger" id="btnLogout">
+                                    <i class="bi bi-box-arrow-right me-2"></i>Sign Out
+                                </button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Content -->
+            <main class="content" id="content">
+                <div class="text-center py-5 text-muted">
+                    <div class="spinner-border" role="status"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         VIDEO CALL MODAL
+         ============================================================ -->
+    <div class="modal fade" id="videoCallModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+        <div class="modal-dialog modal-fullscreen">
+            <div class="modal-content bg-dark text-white">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title">
+                        <i class="bi bi-camera-video-fill me-2 text-danger"></i>
+                        <span id="vcRoomName">Consultation</span>
+                    </h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-success" id="vcStatus">Connecting…</span>
+                        <button class="btn btn-sm btn-outline-light" id="btnToggleMic">
+                            <i class="bi bi-mic-fill"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-light" id="btnToggleCam">
+                            <i class="bi bi-camera-video-fill"></i>
+                        </button>
+                        <button class="btn btn-sm btn-danger" id="btnEndCall">
+                            <i class="bi bi-telephone-x-fill me-1"></i>End Call
+                        </button>
+                    </div>
+                </div>
+                <div class="modal-body p-0 position-relative">
+                    <div class="vc-stage">
+                        <div class="vc-remote" id="vcRemoteContainer">
+                            <div class="text-center text-muted py-5">
+                                <div class="spinner-border"></div>
+                                <p class="mt-3">Waiting for the other participant…</p>
+                            </div>
+                        </div>
+                        <div class="vc-local" id="vcLocalContainer">
+                            <video id="vcLocalVideo" autoplay muted playsinline></video>
+                            <div class="vc-local-label">You</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         TOAST CONTAINER
+         ============================================================ -->
+    <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer" style="z-index:11000;"></div>
+
+    <!-- ============================================================
+         SCRIPTS
+         ============================================================ -->
+    <script src="lib/jquery.min.js"></script>
+    <script src="lib/bootstrap.bundle.min.js"></script>
+    <script src="lib/signalr.min.js"></script>
+    <script src="lib/twilio-video.min.js"></script>
+
+    <script src="js/core/toast.js"></script>
+    <script src="js/core/api.js"></script>
+    <script src="js/core/auth.js"></script>
+    <script src="js/core/loginModal.js"></script>
+    <script src="js/core/sidebar.js"></script>
+    <script src="js/core/notifications.js"></script>
+
+    <script src="js/components/dynamicGrid.js"></script>
+    <script src="js/components/videoCall.js"></script>
+
+    <script src="js/pages/dashboard.js"></script>
+    <script src="js/pages/appointments.js"></script>
+    <script src="js/pages/doctors.js"></script>
+    <script src="js/pages/reports.js"></script>
+    <script src="js/pages/billing.js"></script>
+    <script src="js/pages/notifications.js"></script>
+
+    <script src="js/app.js"></script>
+</body>
+</html>

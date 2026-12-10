@@ -1,0 +1,151 @@
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="mb-4">
+    <h4 class="fw-bold mb-1" id="welcomeHeading">Welcome back</h4>
+    <p class="text-muted mb-0">Here's what's happening with your account today.</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-calendar2-check"></i></div>
+            <div>
+                <div class="stat-value" data-stat="Appointments">—</div>
+                <div class="stat-label">Appointments</div>
+                <div class="text-muted" style="font-size:.72rem;" data-hint="Appointments">loading…</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-icon bg-success-subtle text-success"><i class="bi bi-file-medical"></i></div>
+            <div>
+                <div class="stat-value" data-stat="Reports">—</div>
+                <div class="stat-label">Reports</div>
+                <div class="text-muted" style="font-size:.72rem;" data-hint="Reports">loading…</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-icon bg-warning-subtle text-warning"><i class="bi bi-credit-card"></i></div>
+            <div>
+                <div class="stat-value" data-stat="Unpaid">—</div>
+                <div class="stat-label">Unpaid Invoices</div>
+                <div class="text-muted" style="font-size:.72rem;" data-hint="Unpaid">loading…</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-icon bg-info-subtle text-info"><i class="bi bi-bell"></i></div>
+            <div>
+                <div class="stat-value" data-stat="Notifications">—</div>
+                <div class="stat-label">Notifications</div>
+                <div class="text-muted" style="font-size:.72rem;" data-hint="Notifications">unread</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div id="recentAppointments"></div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-lightning-charge-fill text-warning me-2"></i>Quick Actions</div>
+            <div class="card-body d-grid gap-2" id="quickActions"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    // Wait for sign-in: the page HTML loads before the person has signed in, so data requests made at
+    // DOM-ready failed with 401 and left every list and number empty until a manual refresh.
+    App.onReady(function () {
+        const role = Auth.currentRole();
+        const name = Auth.currentUserName().split(' ')[0];
+        $('#welcomeHeading').text('Welcome back, ' + name);
+
+        // Role-based quick actions
+        const quick = {
+            Patient: `
+                <a href="/Appointments/Book" class="btn btn-primary"><i class="bi bi-calendar-plus me-2"></i>Book Appointment</a>
+                <a href="/Appointments" class="btn btn-outline-primary"><i class="bi bi-calendar-check me-2"></i>My Appointments</a>
+                <a href="/Examinations" class="btn btn-outline-primary"><i class="bi bi-clipboard2-pulse me-2"></i>My Examinations</a>
+                <a href="/Reports" class="btn btn-outline-success"><i class="bi bi-file-medical me-2"></i>My Reports</a>`,
+            Doctor: `
+                <a href="/Appointments" class="btn btn-primary"><i class="bi bi-calendar2-check me-2"></i>Today's appointments</a>
+                <a href="/Examinations" class="btn btn-outline-primary"><i class="bi bi-clipboard2-pulse me-2"></i>My examinations</a>
+                <a href="/Examinations/Reports" class="btn btn-outline-success"><i class="bi bi-bar-chart-line me-2"></i>My monthly report</a>
+                <a href="/Reports" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-plus me-2"></i>Upload Report</a>`,
+            QA: `
+                <a href="/Examinations" class="btn btn-primary"><i class="bi bi-clipboard2-check me-2"></i>Examinations to review</a>
+                <a href="/Examinations/Reports" class="btn btn-outline-success"><i class="bi bi-bar-chart-line me-2"></i>Doctor report</a>`,
+            Admin: `
+                <a href="/Examinations" class="btn btn-primary"><i class="bi bi-clipboard2-pulse me-2"></i>Examinations &amp; payments</a>
+                <a href="/Examinations/Reports" class="btn btn-outline-success"><i class="bi bi-bar-chart-line me-2"></i>Doctor report (Excel)</a>
+                <a href="/Admin" class="btn btn-outline-primary"><i class="bi bi-shield-lock me-2"></i>Administration</a>
+                <a href="/Admin/Logs" class="btn btn-outline-primary"><i class="bi bi-activity me-2"></i>Correlation Logs</a>
+                <a href="/Billing" class="btn btn-outline-success"><i class="bi bi-credit-card me-2"></i>Invoices</a>`
+        };
+        $('#quickActions').html(quick[role] || quick.Patient);
+
+        // Stats
+        // Each tile combines the sources that really hold the data:
+        //   Appointments  = appointment service            Reports = uploaded documents + final examination reports
+        //   Unpaid        = examination bills awaiting payment (QA-approved, not yet paid)
+        //   Notifications = unread notifications
+        const total = async url => { try { const r = await Api.get(url, { silent: true }); return (r.data || r).total ?? 0; } catch { return null; } };
+        const show = (stat, value, hint) => {
+            $(`[data-stat="${stat}"]`).text(value === null ? '–' : value);
+            $(`[data-hint="${stat}"]`).text(value === null ? 'service unavailable' : hint);
+        };
+        (async () => {
+            const a = await total('/appointments/mine?page=1&size=1');
+            show('Appointments', a, (a ?? 0) + ' total');
+        })();
+        (async () => {
+            const [docs, finals] = await Promise.all([total('/reports?page=1&size=1'), total('/examinations?status=Finalized&page=1&size=1')]);
+            const sum = (docs === null && finals === null) ? null : (docs ?? 0) + (finals ?? 0);
+            show('Reports', sum, (finals ?? 0) + ' examination reports, ' + (docs ?? 0) + ' uploaded');
+        })();
+        (async () => {
+            const u = await total('/examinations?status=PaymentPending&page=1&size=1');
+            show('Unpaid', u, (u ?? 0) + ' awaiting payment');
+        })();
+        (async () => {
+            try {
+                const r = await Api.get('/notifications?unreadOnly=true&page=1&size=1', { silent: true });
+                const d = r.data || r;
+                show('Notifications', d.unreadCount ?? 0, (d.unreadCount ?? 0) + ' unread');
+            } catch { show('Notifications', null); }
+        })();
+
+        // Recent appointments grid
+        new DynamicGrid({
+            el: '#recentAppointments',
+            title: 'Recent Appointments',
+            url: '/appointments/mine',
+            pageSize: 5,
+            columns: [
+                { key: 'appointmentNo', title: 'Appt #', width: '130px' },
+                { key: 'doctorNameSnapshot', title: 'Doctor' },
+                { key: 'scheduledAtUtc', title: 'Date',
+                  render: v => new Date(v).toLocaleString() },
+                { key: 'status', title: 'Status',
+                  render: v => {
+                      const map = { Pending:'warning', Confirmed:'info', Completed:'success',
+                                    Cancelled:'secondary', NoShow:'danger', InProgress:'primary' };
+                      const c = map[v] || 'secondary';
+                      return `<span class="badge bg-${c}-subtle text-${c} border border-${c}-subtle">${v}</span>`;
+                  } }
+            ]
+        });
+    });
+</script>
+}

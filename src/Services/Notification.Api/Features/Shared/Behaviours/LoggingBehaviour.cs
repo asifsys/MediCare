@@ -1,0 +1,41 @@
+﻿using System.Diagnostics;
+using MediatR;
+using Microsoft.Extensions.Logging;
+
+namespace Notification.Api.Features.Shared.Behaviours;
+
+/// <summary>
+/// MediatR pipeline step wrapping every command and query: logs start, duration and failures in one place
+/// instead of in each handler.
+/// </summary>
+public sealed class LoggingBehaviour<TRequest, TResponse>
+    : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : notnull
+{
+    private readonly ILogger<LoggingBehaviour<TRequest, TResponse>> _log;
+    public LoggingBehaviour(ILogger<LoggingBehaviour<TRequest, TResponse>> log)
+    {
+        _log = log;
+    }
+
+    public async Task<TResponse> Handle(
+        TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken ct)
+    {
+        var name = typeof(TRequest).Name;
+        var sw = Stopwatch.StartNew();
+        _log.LogInformation("Handling {RequestName}", name);
+        try
+        {
+            var response = await next();
+            sw.Stop();
+            _log.LogInformation("Handled {RequestName} in {Ms}ms", name, sw.ElapsedMilliseconds);
+            return response;
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            _log.LogError(ex, "Error handling {RequestName} after {Ms}ms", name, sw.ElapsedMilliseconds);
+            throw;
+        }
+    }
+}

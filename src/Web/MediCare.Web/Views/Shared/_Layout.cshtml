@@ -1,0 +1,130 @@
+﻿@using Microsoft.Extensions.Configuration
+@inject IConfiguration Configuration
+@* @{
+    var apiBase = Configuration["MediCareApi:BaseUrl"] ?? "http://localhost:7201/api";
+    var notifHub = Configuration["MediCareApi:NotificationHub"] ?? "http://localhost:7201/hubs/notifications";
+    var telemedHub = Configuration["MediCareApi:TelemedHub"] ?? "http://localhost:7201/hubs/telemed";
+} *@
+@* @using System.Text.Json
+@{
+    var cfg = new
+    {
+        apiBase = Configuration["MediCareApi:BaseUrl"] ?? ":7201/api",
+        notifHub = Configuration["MediCareApi:NotificationHub"] ?? ":7201/hubs/notifications",
+        telemedHub = Configuration["MediCareApi:TelemedHub"] ?? ":7201/hubs/telemed"
+    };
+    var cfgJson = JsonSerializer.Serialize(cfg);
+} *@
+
+@using System.Text.Json
+@{
+    var rawBase = Configuration["MediCareApi:BaseUrl"];
+
+    // Enforce a valid absolute URL. If the config value is broken or missing,
+    // fall back to the default so the page never sends relative URLs.
+    if (string.IsNullOrWhiteSpace(rawBase) || !Uri.TryCreate(rawBase, UriKind.Absolute, out _))
+    {
+        rawBase = "http://localhost:7201/api";
+    }
+
+    var rawNotif = Configuration["MediCareApi:NotificationHub"];
+    if (string.IsNullOrWhiteSpace(rawNotif) || !Uri.TryCreate(rawNotif, UriKind.Absolute, out _))
+    {
+        rawNotif = "http://localhost:7201/hubs/notifications";
+    }
+
+    var rawTelemed = Configuration["MediCareApi:TelemedHub"];
+    if (string.IsNullOrWhiteSpace(rawTelemed) || !Uri.TryCreate(rawTelemed, UriKind.Absolute, out _))
+    {
+        rawTelemed = "http://localhost:7201/hubs/telemed";
+    }
+
+    // STUN/TURN servers used by the built-in WebRTC video call. Add TURN entries (with username/credential) in
+    // appsettings "Telehealth:IceServers" when patients are behind strict firewalls.
+    var iceServers = Configuration.GetSection("Telehealth:IceServers").Get<List<Dictionary<string, string>>>()
+                     ?? new List<Dictionary<string, string>> { new() { ["urls"] = "stun:stun.l.google.com:19302" } };
+
+    var cfgJson = JsonSerializer.Serialize(new
+    {
+        apiBase = rawBase,
+        notifHub = rawNotif,
+        telemedHub = rawTelemed,
+        iceServers
+    });
+}
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] — MediCare</title>
+
+    <link rel="stylesheet" href="~/lib/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" />
+    <link rel="stylesheet" href="~/css/grid.css" />
+</head>
+<body>
+
+    @* ---------------------------------------------------------------
+   Expose the API endpoints + hubs to the JS layer.
+   --------------------------------------------------------------- *@
+    @* <script>
+            window.__MEDICARE__ = {
+                apiBase:   "@apiBase",
+                notifHub:  "@notifHub",
+                telemedHub:"@telemedHub"
+            };
+    </script> *@
+
+    <script>
+            window.__MEDICARE__ = @Html.Raw(cfgJson);
+    </script>
+
+@*     @await Html.PartialAsync("_LoginModal") *@
+    @await Html.PartialAsync("_LoginModal", new MediCare.Web.Models.Account.LoginViewModel())
+    <div class="app d-none" id="appShell">
+        @await Html.PartialAsync("_Sidebar")
+
+        <div class="main">
+            @await Html.PartialAsync("_Topbar")
+
+            <main class="content" id="content">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("_VideoCallModal")
+    @await Html.PartialAsync("_ToastContainer")
+
+    @* ---------------------------------------------------------------
+   Scripts — core libs then core app files. Page-specific JS goes
+   into the optional Scripts section defined by each view.
+   --------------------------------------------------------------- *@
+    <script src="~/lib/jquery.min.js"></script>
+    <script src="~/lib/jquery.validate.min.js"></script>
+    <script src="~/lib/jquery.validate.unobtrusive.min.js"></script>
+    <script src="~/lib/bootstrap.bundle.min.js"></script>
+    <script src="~/lib/signalr.min.js"></script>
+    <script src="~/lib/twilio-video.min.js"></script>
+
+    <script src="~/js/core/toast.js"></script>
+    <script src="~/js/core/api.js"></script>
+    <script src="~/js/core/auth.js"></script>
+    <script src="~/js/core/profile.js"></script>
+    <script src="~/js/core/loginModal.js"></script>
+    <script src="~/js/core/sidebar.js"></script>
+    <script src="~/js/core/notifications.js"></script>
+
+    <script src="~/js/components/dynamicGrid.js"></script>
+    <script src="~/js/components/videoCall.js"></script>
+
+    <script src="~/js/app.js"></script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+
+</body>
+</html>

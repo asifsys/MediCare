@@ -1,0 +1,70 @@
+@{
+    ViewData["Title"] = "Doctor examination report";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-0">Examinations per doctor</h4>
+        <div class="text-muted small" id="reportSub">How many examinations each doctor conducted in a month.</div>
+    </div>
+    <div class="d-flex gap-2 align-items-end">
+        <div><label class="form-label small mb-0">Month</label><select id="month" class="form-select form-select-sm"></select></div>
+        <div><label class="form-label small mb-0">Year</label><input id="year" type="number" class="form-control form-control-sm" style="width:90px"></div>
+        <button class="btn btn-sm btn-primary" id="btnShow"><i class="bi bi-search me-1"></i>Show</button>
+        <button class="btn btn-sm btn-success" id="btnExcel"><i class="bi bi-file-earmark-excel me-1"></i>Download Excel</button>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">Summary by doctor</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Doctor</th><th class="text-end">Total</th><th class="text-end">Final</th><th class="text-end">In QA</th><th class="text-end">Draft</th><th class="text-end">Awaiting payment</th><th class="text-end">Physical</th><th class="text-end">Virtual</th><th class="text-end">Avg min</th><th class="text-end">Revenue</th></tr></thead>
+        <tbody id="sumBody"><tr><td colspan="10" class="text-center text-muted py-4">Loading…</td></tr></tbody></table></div>
+</div>
+
+<div class="card">
+    <div class="card-header">All examinations in the month</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Report no.</th><th>Doctor</th><th>Patient</th><th>Mode</th><th>Status</th><th>Started</th><th class="text-end">Min</th><th>Diagnosis</th></tr></thead>
+        <tbody id="lineBody"></tbody></table></div>
+</div>
+
+@section Scripts {
+<script src="~/js/pages/examination.js"></script>
+<script>
+    App.onReady(function () {
+        if (!Auth.requireRole(['Doctor', 'QA', 'Admin'])) return;
+        const E = Exam;
+        const now = new Date();
+        const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        $('#month').html(months.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')).val(now.getMonth() + 1);
+        $('#year').val(now.getFullYear());
+        if (Auth.currentRole() === 'Doctor') $('#reportSub').text('Your own examinations for the selected month.');
+
+        // The browser's UTC offset (India = 330) so "this month" means the month on the user's calendar.
+        const query = () => `year=${$('#year').val()}&month=${$('#month').val()}&tz=${-new Date().getTimezoneOffset()}`;
+
+        async function show() {
+            try {
+                const r = await Api.get('/examinations/reports/doctors/monthly?' + query());
+                const d = r.data || r;
+                $('#sumBody').html((d.doctors || []).map(x => `<tr><td class="fw-semibold">${E.esc(x.doctorName)}</td>
+                    <td class="text-end">${x.total}</td><td class="text-end">${x.finalized}</td><td class="text-end">${x.inReview}</td><td class="text-end">${x.draft}</td>
+                    <td class="text-end">${x.awaitingPayment}</td><td class="text-end">${x.physical}</td><td class="text-end">${x.virtual}</td>
+                    <td class="text-end">${x.averageMinutes}</td><td class="text-end">${E.money(x.revenue)}</td></tr>`).join('')
+                    || '<tr><td colspan="10" class="text-center text-muted py-4">No examinations in this month.</td></tr>');
+                $('#lineBody').html((d.lines || []).map(l => `<tr><td class="small text-muted">${E.esc(l.reportNumber || '')}</td><td>${E.esc(l.doctorName)}</td><td>${E.esc(l.patientName)}</td>
+                    <td>${E.modeBadge(l.mode)}</td><td>${E.statusBadge(l.status)}</td><td>${new Date(String(l.startedLocal).replace(/Z$/, '')).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                    <td class="text-end">${l.durationMinutes ?? '—'}</td><td class="small">${E.esc(l.diagnosis || '')}</td></tr>`).join(''));
+            } catch { $('#sumBody').html('<tr><td colspan="10" class="text-center text-danger py-4">Could not load the report.</td></tr>'); }
+        }
+        $('#btnShow').on('click', show);
+        $('#btnExcel').on('click', async function () {
+            $(this).prop('disabled', true);
+            try { await Api.download('/examinations/reports/doctors/monthly/export?' + query(), `doctor-examinations-${$('#year').val()}-${String($('#month').val()).padStart(2, '0')}.xlsx`); }
+            catch { } finally { $(this).prop('disabled', false); }
+        });
+        show();
+    });
+</script>
+}

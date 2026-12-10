@@ -1,0 +1,125 @@
+@{
+    ViewData["Title"] = "Telehealth consultation";
+}
+
+<style>
+    .video-stage { position: relative; background: #111; border-radius: .5rem; aspect-ratio: 16/9; overflow: hidden; }
+    .video-stage video#remoteVideo { width: 100%; height: 100%; object-fit: cover; }
+    .video-stage video#localVideo { position: absolute; right: 12px; bottom: 12px; width: 22%; min-width: 110px; border-radius: .4rem; border: 2px solid #fff; background: #000; object-fit: cover; }
+    .video-stage .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #bbb; text-align: center; padding: 1rem; pointer-events: none; }
+    #chatLog { height: 300px; overflow-y: auto; background: #f8f9fa; border-radius: .4rem; padding: .5rem; }
+</style>
+
+<div id="roomRoot">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div><h4 class="fw-bold mb-0"><i class="bi bi-camera-video me-2"></i>Telehealth consultation</h4>
+            <div class="text-muted small" id="roomStatus">Ready to join.</div></div>
+        <a class="btn btn-sm btn-outline-secondary" href="/Appointments"><i class="bi bi-arrow-left me-1"></i>Appointments</a>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="video-stage">
+                <video id="remoteVideo" autoplay playsinline></video>
+                <video id="localVideo" autoplay playsinline muted></video>
+                <div class="overlay" id="stageOverlay"><div><i class="bi bi-person-video3 fs-1 d-block mb-2"></i><span id="overlayText">Press “Join consultation” to start your camera.</span></div></div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3 align-items-center">
+                <button class="btn btn-primary" id="btnJoin"><i class="bi bi-box-arrow-in-right me-1"></i>Join consultation</button>
+                <button class="btn btn-outline-secondary d-none" id="btnMic"><i class="bi bi-mic"></i></button>
+                <button class="btn btn-outline-secondary d-none" id="btnCam"><i class="bi bi-camera-video"></i></button>
+                <button class="btn btn-outline-danger d-none" id="btnLeave"><i class="bi bi-telephone-x me-1"></i>Leave call</button>
+                <button class="btn btn-danger d-none" id="btnEnd"><i class="bi bi-stop-circle me-1"></i>End consultation for everyone</button>
+                <span class="ms-auto small"><span class="badge bg-secondary" id="badgePatient">Patient: offline</span> <span class="badge bg-secondary" id="badgeDoctor">Doctor: offline</span></span>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <ul class="nav nav-tabs" id="roomTabs">
+                <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabChat" type="button"><i class="bi bi-chat-dots me-1"></i>Chat</button></li>
+                <li class="nav-item d-none" id="examTabLi"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabExam" type="button"><i class="bi bi-clipboard2-pulse me-1"></i>Examination</button></li>
+            </ul>
+            <div class="tab-content border border-top-0 rounded-bottom p-3 bg-white">
+                <div class="tab-pane fade show active" id="tabChat">
+                    <div id="chatLog" class="mb-2"></div>
+                    <form id="chatForm" class="input-group"><input id="chatInput" class="form-control" placeholder="Type a message" disabled maxlength="2000"><button class="btn btn-primary" disabled id="chatSend"><i class="bi bi-send"></i></button></form>
+                </div>
+                <div class="tab-pane fade" id="tabExam"><div id="examHost" class="text-muted">Loading examination…</div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/js/pages/examination.js"></script>
+<script src="~/js/components/telehealth.js"></script>
+<script>
+    App.onReady(function () {
+        if (!Auth.requireRole(['Doctor', 'Patient'], '#roomRoot')) return;
+        const role = Auth.currentRole();
+        const appointmentId = location.pathname.split('/').filter(Boolean).pop();
+        let room = null;
+
+        const setStatus = t => $('#roomStatus').text(t);
+        const badge = (sel, label, on) => $(sel).text(label + ': ' + (on ? 'online' : 'offline')).toggleClass('bg-success', on).toggleClass('bg-secondary', !on);
+        function peers(p) {
+            if ('patientOnline' in p) badge('#badgePatient', 'Patient', p.patientOnline);
+            if ('doctorOnline' in p) badge('#badgeDoctor', 'Doctor', p.doctorOnline);
+        }
+        function addChat(m) {
+            const mine = m.from === Auth.currentUserId();
+            $('#chatLog').append(`<div class="mb-1 ${mine ? 'text-end' : ''}"><span class="badge bg-${mine ? 'primary' : 'secondary'}-subtle text-${mine ? 'primary' : 'secondary'}">${Exam.esc(m.name || m.role)}</span>
+                <div>${Exam.esc(m.message)}</div></div>`);
+            $('#chatLog').scrollTop($('#chatLog')[0].scrollHeight);
+        }
+
+        // Doctor: the examination of this appointment is created (or re-opened) so notes can be taken during the call.
+        async function loadExam() {
+            try {
+                const x = await Exam.start(appointmentId);
+                $('#examTabLi').removeClass('d-none');
+                const link = `<div class="mb-2 small"><a href="/Examinations/Edit/${x.id}" target="_blank">Open the full form in a new tab</a></div>`;
+                $('#examHost').html(link + '<div id="examForm"></div>');
+                Exam.renderForm('#examForm', x, {});
+            } catch { $('#examHost').html('<div class="text-danger small">Could not start the examination for this appointment.</div>'); }
+        }
+
+        $('#btnJoin').on('click', async function () {
+            $(this).prop('disabled', true);
+            try {
+                room = await Telehealth.join({
+                    appointmentId, localVideo: $('#localVideo')[0], remoteVideo: $('#remoteVideo')[0],
+                    onStatus: setStatus, onPeers: peers, onChat: addChat
+                });
+                $('#btnJoin').addClass('d-none');
+                $('#btnMic,#btnCam,#btnLeave').removeClass('d-none');
+                if (room.role === 'Doctor') $('#btnEnd').removeClass('d-none');
+                $('#chatInput,#chatSend').prop('disabled', false);
+                $('#overlayText').text('Waiting for the other participant…');
+                $('#remoteVideo').on('playing', () => $('#stageOverlay').hide());
+            } catch (e) {
+                setStatus(e.message || 'Could not join.');
+                if (e.xhr || e.status) { /* Api already showed a toast */ } else Toast.warn('Could not join', e.message || 'Unknown error');
+                $(this).prop('disabled', false);
+            }
+        });
+        $('#btnMic').on('click', function () { const on = room.toggleMic(); $(this).toggleClass('btn-danger', !on).toggleClass('btn-outline-secondary', on).find('i').attr('class', on ? 'bi bi-mic' : 'bi bi-mic-mute'); });
+        $('#btnCam').on('click', function () { const on = room.toggleCam(); $(this).toggleClass('btn-danger', !on).toggleClass('btn-outline-secondary', on).find('i').attr('class', on ? 'bi bi-camera-video' : 'bi bi-camera-video-off'); });
+        $('#btnLeave').on('click', async function () { await room.leave(); location.href = '/Appointments'; });
+        $('#btnEnd').on('click', async function () {
+            if (!confirm('End the consultation for both of you? The patient cannot rejoin afterwards. Your examination notes are kept.')) return;
+            try { await room.endForEveryone(); await room.leave(); Toast.success('Consultation ended'); location.href = '/Examinations'; } catch { }
+        });
+        $('#chatForm').on('submit', async function (e) {
+            e.preventDefault();
+            const t = $('#chatInput').val().trim();
+            if (!t || !room) return;
+            $('#chatInput').val('');
+            try { await room.sendChat(t); } catch { }
+        });
+        window.addEventListener('beforeunload', () => { if (room) room.leave(); });
+
+        if (role === 'Doctor') loadExam();
+    });
+</script>
+}

@@ -1,0 +1,111 @@
+@{
+    ViewData["Title"] = "Correlation, logs and system status";
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div><h4 class="fw-bold mb-1">Correlation, logs and system status</h4>
+        <p class="text-muted mb-0">Find out which service is down, and trace one failed request across the gateway and every service.</p></div>
+    <a href="/Admin" class="btn btn-outline-secondary">Back to administration</a>
+</div>
+
+<div id="logsRoot">
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center"><span class="fw-semibold"><i class="bi bi-heart-pulse me-2"></i>System status</span>
+        <button class="btn btn-sm btn-outline-primary" id="btnRefreshStatus"><i class="bi bi-arrow-clockwise me-1"></i>Check now</button></div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Service</th><th>Address</th><th>Running</th><th>Database ready</th><th class="text-end">Answered in</th><th>Note</th></tr></thead>
+        <tbody id="statusBody"><tr><td colspan="6" class="text-center text-muted py-3">Checking…</td></tr></tbody></table></div>
+    <div class="card-footer small text-muted">"Running" = the service answers on its port. "Database ready" = its readiness check passed (SQL Server reachable). Booking also needs <strong>Redis</strong> and the event-driven parts need <strong>RabbitMQ</strong>; those are not shown here.</div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center"><span class="fw-semibold"><i class="bi bi-diagram-3 me-2"></i>Tracing check</span>
+        <button class="btn btn-sm btn-outline-primary" id="btnTraceCheck">Run check</button></div>
+    <div class="card-body small" id="traceResult">Sends one request with a fresh Correlation ID and verifies the gateway returns the same ID to the browser (proves the header is created, forwarded and readable).</div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header fw-semibold"><i class="bi bi-search me-2"></i>Find a request in the logs</div>
+    <div class="card-body">
+        <div class="input-group mb-2"><input id="correlationId" class="form-control" placeholder="Paste a Correlation ID, or pick one from the list below">
+            <button id="copyTrace" class="btn btn-outline-secondary" type="button"><i class="bi bi-clipboard"></i> Copy</button>
+            <a id="openSeq" class="btn btn-primary" target="_blank" rel="noopener" href="http://localhost:5341"><i class="bi bi-box-arrow-up-right me-1"></i>Open in Seq</a></div>
+        <div class="table-responsive"><table class="table table-sm table-hover mb-0">
+            <thead><tr><th>Time</th><th>Request</th><th>Status</th><th>Correlation ID</th></tr></thead>
+            <tbody id="recentBody"></tbody></table></div>
+        <div class="form-text">This list holds the last 40 requests made from this browser tab. Failed ones are highlighted.</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header fw-semibold">How tracing works, and when it starts working</div>
+    <div class="card-body"><ol class="mb-0">
+        <li><strong>The browser creates the ID.</strong> Every API call carries <code>X-Correlation-Id</code> (a new GUID). Works as soon as the web app is open.</li>
+        <li><strong>The gateway keeps or creates it</strong> (a request from Swagger/curl without one gets one), writes a log line <code>GET /api/... -&gt; 200 in 12 ms [CorrelationId ...]</code> to its console, and returns the ID in the response. The browser can read it because the gateway lists the header in its CORS "exposed headers". Works as soon as the gateway is running.</li>
+        <li><strong>Each service</strong> reads the same header (<code>UseCorrelationId</code>), attaches it to every log line it writes during that request and passes it on when it calls another service (appointment to notification, examination to appointment/patient). Works as soon as that service is running.</li>
+        <li><strong>Seq collects the service logs.</strong> Every service (Identity, Examination and the others) sends structured logs to Seq at <code>http://localhost:5341</code> and to its own console. <u>Searching by ID only works when Seq is installed and running.</u> Without Seq, search each service's console for the same ID.</li>
+        <li>In Seq search <code>CorrelationId = 'the-id'</code> (the button above opens this search). You see the gateway line plus the lines of every service the request touched, in order. Add <code>Service = 'Examination.Api'</code> to narrow it down.</li>
+        <li>A <strong>502/503</strong> from the gateway means the service is not running: it appears as "not running" in the table above and has no service log lines, only the gateway line.</li>
+        <li>The gateway's own console log is not in Seq; read it in the gateway window.</li>
+    </ol></div>
+</div>
+</div>
+
+@section Scripts {
+<script>
+App.onReady(function () {
+  if (!Auth.requireRole(['Admin'], '#logsRoot')) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const seqUrl = id => 'http://localhost:5341/#/events?filter=' + encodeURIComponent("CorrelationId = '" + id + "'");
+
+  async function loadStatus() {
+    $('#statusBody').html('<tr><td colspan="6" class="text-center text-muted py-3">Checking…</td></tr>');
+    try {
+      const r = await Api.get('/system/status', { silent: true });
+      const rows = (r.data || r);
+      $('#statusBody').html(rows.map(s => {
+        const note = !s.up ? (s.error === 'timeout' ? 'Timed out' : 'Not running or wrong port')
+                   : !s.ready ? 'Running, but readiness failed (HTTP ' + s.readyStatus + '): check SQL Server / connection string' : '';
+        return `<tr><td class="fw-semibold">${esc(s.service)}</td><td class="text-muted small">${esc(s.address)}</td>
+          <td>${s.up ? '<span class="badge bg-success">running</span>' : '<span class="badge bg-danger">down</span>'}</td>
+          <td>${!s.up ? '—' : s.ready ? '<span class="badge bg-success">ready</span>' : '<span class="badge bg-warning text-dark">not ready</span>'}</td>
+          <td class="text-end">${s.up ? s.ms + ' ms' : '—'}</td><td class="small">${esc(note)}</td></tr>`;
+      }).join(''));
+    } catch { $('#statusBody').html('<tr><td colspan="6" class="text-center text-danger py-3">The gateway did not answer. Start it first (port 7201).</td></tr>'); }
+  }
+
+  function loadRecent() {
+    $('#recentBody').html(Api.recent().map(x => `<tr class="${x.status >= 400 || x.status === 0 ? 'table-danger' : ''}" data-id="${esc(x.id)}" style="cursor:pointer">
+      <td class="text-nowrap small">${new Date(x.t).toLocaleTimeString()}</td><td class="small">${esc(x.method)} ${esc(x.url)}</td><td>${x.status}</td><td class="small font-monospace">${esc(x.id)}</td></tr>`).join('')
+      || '<tr><td colspan="4" class="text-muted text-center">No requests yet.</td></tr>');
+  }
+  function setId(id) { $('#correlationId').val(id); $('#openSeq').attr('href', seqUrl(id)); }
+
+  $('#recentBody').on('click', 'tr[data-id]', function () { setId($(this).data('id')); });
+  $('#correlationId').on('input', function () { const v = this.value.trim(); $('#openSeq').attr('href', v ? seqUrl(v) : 'http://localhost:5341'); });
+  $('#copyTrace').on('click', async function () {
+    const value = $('#correlationId').val().trim(); if (!value) return;
+    try { await navigator.clipboard.writeText(value); Toast.success('Copied', 'Correlation ID copied.'); }
+    catch { $('#correlationId').trigger('select'); document.execCommand('copy'); }
+  });
+  $('#btnRefreshStatus').on('click', loadStatus);
+
+  $('#btnTraceCheck').on('click', async function () {
+    const id = 'trace-check-' + Math.random().toString(16).slice(2, 10);
+    let line;
+    try {
+      const res = await fetch(window.__MEDICARE__.apiBase + '/system/status', { headers: { 'X-Correlation-Id': id } });
+      const echoed = res.headers.get('X-Correlation-Id');
+      line = echoed === id
+        ? `<span class="text-success fw-semibold">PASS</span> - sent <code>${id}</code>, got the same ID back. The browser, the CORS settings and the gateway are tracing correctly.`
+        : echoed ? `<span class="text-warning fw-semibold">PARTIAL</span> - the gateway answered with a different ID (<code>${esc(echoed)}</code>).`
+        : '<span class="text-danger fw-semibold">FAIL</span> - the response had no readable X-Correlation-Id. Restart the gateway (it must expose the header in CORS).';
+    } catch { line = '<span class="text-danger fw-semibold">FAIL</span> - the gateway did not answer.'; }
+    $('#traceResult').html(line);
+    setId(id);
+    loadRecent();
+  });
+
+  loadStatus(); loadRecent();
+});
+</script>
+}

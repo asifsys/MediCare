@@ -1,0 +1,24 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# IDE / user-specific files
+.vs/
+.vscode/
+*.user
+*.suo
+*.Backup.tmp
+*.log
+*.tmp
+
+
+# Local runtime data
+storage/
+
+# For a single file
+git rm --cached path/to/file
+
+# For an entire folder
+git rm -r --cached docs/
+git rm -r --cached legacy/
+git rm -r --cached scripts/
